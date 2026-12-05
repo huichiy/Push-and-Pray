@@ -14,11 +14,13 @@ Most routine requests get an accurate draft quotation within minutes with no hum
 
 ## 4. Approach
 
-We will build an autonomous quotation agent on OpenAI models, using Codex throughout the build.
+We will build an autonomous quotation agent on OpenAI models, using Codex throughout the build. Humans are on the loop, not in it: the agent quotes routine RFQs on its own, staff watch what it does, and they step in only on Escalations. Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
-- **Intake:** multimodal extraction of specs, quantities and deadlines from messy RFQs (PDFs, images, emails).
-- **Tools:** read-only access to a mock ERP database (synthetic data modelled on a real SME setup) for past quotes, BOM and material costs, plus a costing calculator.
-- **Trust layer (core focus):** confidence scoring per field, policy rules for auto-proceed vs. escalate (unknown part, margin below threshold, cost change vs. history), and a full audit trail linking every figure to its data rows.
-- **Adaptation:** detects changed conditions (new material prices, unfamiliar customer formats, missing ERP records) and adjusts or escalates instead of guessing.
-- **Evaluation:** a test set of normal and adversarial RFQs to show reliability, demoed through a simple review dashboard.
-- **Scope for the day:** one end-to-end flow from RFQ to draft quote or escalation, with the evaluation results shown live.
+- **Customer channel:** a website where the Customer talks or types to a 3D avatar (the Sales Agent) and uploads drawings or PDFs. The avatar asks for company name and email, asks one Clarification question live if a field is missing, and gives the Quotation in the conversation, or a status link if the RFQ is escalated.
+- **Intake (Sales Agent):** multimodal extraction of specs, quantities and deadlines from messy RFQs (text, PDFs, drawing photos), with a confidence per field. Off-topic messages get a reply, not a quote.
+- **Tools (Cost Agent):** read-only access to a mock ERP on Supabase (synthetic data modelled on a real SME metal fabricator: sheet metal and conveyor parts, bought-out items such as SKF bearings) for past quotes, BOM and material costs. Vector search matches the Customer's description to an ERP part; every price is then read from that part by SQL. Repeat orders reuse the Reference Quote price and recalculate margin on today's costs ([ADR 0003](adr/0003-reuse-reference-quote-price.md)).
+- **Trust layer (core focus):** eight fixed Policy Rules decide auto-proceed vs. escalate ([policy-rules.md](trust-layer/policy-rules.md), [ADR 0002](adr/0002-deterministic-policy-rules.md)), and a full audit trail links every figure to its data rows.
+- **Adaptation:** detects changed conditions (material and bought-out price spikes, unfamiliar customer formats, missing ERP records, instructions hidden in an RFQ) and asks, adjusts or escalates instead of guessing.
+- **Staff side:** a Telegram group notified of every Quotation sent and every Escalation; Reviewers decide Escalations on a review page with an Escalation Report ([escalation-report.md](trust-layer/escalation-report.md), [ADR 0001](adr/0001-escalation-only-review.md)).
+- **Evaluation:** an Evaluation Set of about 20 routine and adversarial RFQs, run live from an evaluation page and scored on whether each decision is right.
+- **Scope for the day:** one end-to-end flow from RFQ to Quotation or Escalation with the evaluation results shown live, first with a text chat box; the 3D avatar and voice replace it only if the core passes by 2:30 PM.

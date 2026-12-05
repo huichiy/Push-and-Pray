@@ -1,0 +1,3 @@
+# Draft Quotes reuse the Reference Quote price
+
+When a Reference Quote exists (same part, quantity between 0.5x and 2x), the Draft Quote reuses its price and recalculates margin on today's costs; only parts without one are priced cost-plus at the standard 25% margin. Always pricing cost-plus would look cleaner, but it is not what SME staff do: they copy the last quote from the ERP, and that habit is exactly how a material price spike silently eats margin. Reusing the price keeps repeat Customers' prices stable and lets PR-02 (Low margin) and PR-03 (Price spike) catch the spike, so don't "fix" this into cost-plus.
