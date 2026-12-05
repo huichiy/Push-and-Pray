@@ -184,3 +184,29 @@ def test_decline_api_has_status_and_internal_reason(spike):
     assert response.status_code == 202
     assert client.get(response.json()["status_path"]).json()["status"] == "pending"
     assert "declined" in store.all()[0].fix_attempts[0].outcome
+
+
+@pytest.mark.parametrize("action", ["accept", "decline"])
+def test_conversation_can_resume_a_price_choice_and_see_its_result(rfq, spike, scripted_model, monkeypatch, tmp_path, action):
+    monkeypatch.setenv("CONVERSATION_DB_PATH", str(tmp_path / "conversation.sqlite3"))
+    monkeypatch.setattr(StubCostAgent, "build_draft_quote", AsyncMock(return_value=spike))
+    monkeypatch.setitem(app.dependency_overrides, get_core_model, lambda: scripted_model())
+    with TestClient(app) as client:
+        reply = client.post("/conversation", json=rfq.model_dump()).json()
+        assert reply["status"] == "price_choice"
+        path = "/conversation/" + reply["status_url"].split("#rfq=", 1)[1]
+        offered = reply["price_choice"]
+        assert client.get(path).json()["price_choice"] == offered
+        monkeypatch.setitem(app.dependency_overrides, get_core_model, lambda: scripted_model(calls=()))
+        result = client.post(offered["decision_path"], json={"action": action})
+        resumed = client.get(path).json()
+        if action == "accept":
+            assert result.status_code == 200
+            assert resumed["status"] == "quoted"
+            assert resumed["quotation"]["total_price"] == "840.00"
+        else:
+            assert result.status_code == 202
+            assert resumed["status"] == "escalated"
+            assert resumed["status_url"] == result.json()["status_path"]
+            assert client.get(resumed["status_url"]).json() == {"status": "pending", "quotation": None}
+        assert "price_choice" not in resumed
