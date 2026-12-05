@@ -1,1 +1,13 @@
 docs/handoffs/
+.env*
+!.env.example
+
+.venv/
+__pycache__/
+.pytest_cache/
+
+.next/
+node_modules/
+.pnpm-store/
+next-env.d.ts
+*.tsbuildinfo
