@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.contracts import Customer, Escalation, Quotation, RFQRequest
+from app.conversation_api import router as conversation_router
 from app.fixtures import fixture_draft_quote, fixture_guardrail_draft_quotes
 from app.guardrails import check_guardrails
 from app.sales_agent import SalesAgent, SalesExtraction, SalesExtractionError
@@ -14,6 +15,7 @@ from app.sales_agent import SalesAgent, SalesExtraction, SalesExtractionError
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 app = FastAPI(title="Push-and-Pray")
+app.include_router(conversation_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],

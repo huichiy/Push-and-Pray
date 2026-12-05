@@ -26,9 +26,15 @@ The shared Pydantic contracts are in `backend/app/contracts.py`. The Guardrail s
 
 ## Text RFQ extraction (issue #4)
 
-The chat calls `POST /rfq/extract` to display part description, material, thickness, quantity, and requested delivery date. Missing or ambiguous fields show as unconfirmed. The Sales Agent uses the existing Draft Quote field types and exposes description confidence alongside them.
+The Sales Agent extracts part description, material, thickness, quantity, and requested delivery date. Missing or ambiguous fields show as unconfirmed. The chat uses the conversation API. `POST /rfq/extract` remains available for extraction alone.
 
 Set `OPENAI_API_KEY` for model-based extraction. You can set `SALES_AGENT_MODEL` to another model that supports Structured Outputs. Without a key, the local demo reads explicit specifications for a single familiar part. Try “Please quote 100 SS304 mounting brackets, 2 mm thick, by 19 December 2026.”
+
+## RFQ conversation (issue #9)
+
+Omit a required field to try a Clarification. Save the status link and leave the page to park the RFQ. Open the link to answer the same question. The chat suggests previously captured values for the same part only when the browser and Customer email both match. Fields below 75% confidence are treated as unconfirmed for the Clarification.
+
+Conversations persist in `backend/.conversation/rfqs.sqlite3` by default. Set `CONVERSATION_DB_PATH` to a persistent, writable location when deploying. An incomplete answer to the single Clarification goes to the private Escalation queue. Set `REVIEWER_ACCESS_TOKEN` and use it as a bearer token with `GET /conversation/review/escalations` to retrieve those records. The unauthenticated `/escalations` demo continues serving synthetic examples.
 
 ## Mock ERP and Cost Agent (task #5)
 
