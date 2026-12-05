@@ -1,8 +1,11 @@
+from unittest.mock import AsyncMock, Mock
+
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app, get_core_model
-from app.sales_agent import SalesAgent
+from app.sales_agent import SalesAgent, SalesExtractionError
 
 CONTACT = {"customer_name": "Example Fabrication", "customer_email": "orders@example.com"}
 BROWSER = "a" * 64
@@ -27,6 +30,58 @@ def start(client, message, *, browser=BROWSER, contact=CONTACT):
 
 def status_path(reply):
     return "/conversation/" + reply["status_url"].split("#rfq=", 1)[1]
+
+
+def test_core_outage_quotes_conversation_in_safe_mode(client, monkeypatch, caplog):
+    monkeypatch.setenv("SIMULATE_MODEL_429", "core")
+    reply = start(client, COMPLETE)
+    assert reply["status"] == "quoted"
+    assert reply["quotation"]["total_price"] == "800.00"
+    assert "Running in Safe Mode" in caplog.text
+    assert client.get(status_path(reply)).json() == reply
+
+
+@pytest.mark.parametrize("failure", ["all", "sales", "erp"])
+def test_unavailable_conversation_parks_and_resumes(client, monkeypatch, failure):
+    with monkeypatch.context() as outage:
+        if failure == "all":
+            outage.setenv("SIMULATE_MODEL_429", "all")
+            extract = AsyncMock(side_effect=AssertionError("unexpected Sales call"))
+            outage.setattr(SalesAgent, "extract", extract)
+        elif failure == "sales":
+            extract = AsyncMock(side_effect=SalesExtractionError("unavailable"))
+            outage.setattr(SalesAgent, "extract", extract)
+            outage.setattr("app.sales_agent_adapter.asyncio.sleep", AsyncMock())
+        else:
+            outage.setenv("SIMULATE_MODEL_429", "core")
+            outage.setenv("ERP_DATABASE_URL", "unused")
+            outage.setattr("app.erp_cost_agent.cost_rfq", Mock(side_effect=psycopg.OperationalError()))
+        reply = start(client, COMPLETE)
+        assert reply["status"] == "parked"
+        assert "saved" in reply["message"]
+        path = status_path(reply)
+        assert client.get(path).json() == reply
+        if failure != "erp":
+            assert extract.await_count == (0 if failure == "all" else 3)
+            assert reply["extraction"] is None
+
+    monkeypatch.setenv("SIMULATE_MODEL_429", "core")
+    resumed = client.post(path + "/clarify", json={"message": "Retry"}).json()
+    assert resumed["status"] == "quoted"
+    assert resumed["status_url"] == reply["status_url"]
+    assert resumed["quotation"]["total_price"] == "800.00"
+
+
+def test_sales_outage_during_clarification_keeps_pending_question(client, monkeypatch):
+    reply = start(client, MISSING_THICKNESS)
+    path = status_path(reply)
+    monkeypatch.setenv("SIMULATE_MODEL_429", "all")
+    parked = client.post(path + "/clarify", json={"message": "2 mm"}).json()
+    assert parked["status"] == "parked"
+    assert parked["message"] == reply["message"]
+    assert client.get(path).json() == parked
+    monkeypatch.setenv("SIMULATE_MODEL_429", "core")
+    assert client.post(path + "/clarify", json={"message": "2 mm"}).json()["status"] == "quoted"
 
 
 @pytest.mark.parametrize(("message", "status"), [

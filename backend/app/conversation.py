@@ -78,7 +78,7 @@ class Conversation(BaseModel):
     rfq_date: date
     customer: Customer
     original_message: str
-    extraction: SalesExtraction
+    extraction: SalesExtraction | None
     has_attachment: bool = False
     clarification: list[ClarificationField] = Field(default_factory=list)
     escalation: Escalation | None = None
@@ -159,7 +159,9 @@ def customer_reply(
             status="price_choice", message=outcome.message, status_url=status_url,
             extraction=conversation.extraction, price_choice=outcome,
         )
-    if status == "received":
+    if status == "parked" and not conversation.clarification:
+        message = "We’ve saved your RFQ. Reply here to try again when our system is available."
+    elif status == "received":
         message = "I’ve captured your RFQ details."
     else:
         fields = []

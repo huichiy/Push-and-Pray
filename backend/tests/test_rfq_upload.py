@@ -141,6 +141,14 @@ def test_valid_attachment_has_clear_error_without_model_credentials(client):
     assert "type your RFQ" in response.json()["detail"]
 
 
+def test_all_outage_requests_reupload_without_sending_attachment(client, monkeypatch):
+    monkeypatch.setenv("SIMULATE_MODEL_429", "all")
+    stub_provider(monkeypatch, lambda request: pytest.fail("Unexpected attachment provider call"))
+    response = upload(client, "drawing.pdf", PDF, "application/pdf")
+    assert response.status_code == 503
+    assert "Try another file or type your RFQ" in response.json()["detail"]
+
+
 def test_malformed_multipart_request_returns_a_customer_safe_error(client):
     response = client.post(
         "/conversation/attachment", content=b"not a multipart body",
