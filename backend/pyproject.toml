@@ -8,6 +8,7 @@ dependencies = [
     "openai-agents>=0.26.2",
     "pydantic[email]>=2,<3",
     "python-dotenv",
+    "python-multipart",
     "psycopg[binary]>=3.2,<4",
     "uvicorn",
 ]

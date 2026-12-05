@@ -9,9 +9,11 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, TypeAdapter, model_validator
 
 from app.contracts import Escalation, NonBlank, Quotation
+
+PRICE_CHOICE_RESULT = TypeAdapter(Quotation | Escalation)
 
 
 class ReviewDecision(BaseModel):
@@ -37,11 +39,18 @@ class ReviewStore:
             db.execute("""CREATE TABLE IF NOT EXISTS price_choices (
                 token TEXT PRIMARY KEY, proposal TEXT NOT NULL, decision TEXT)""")
 
-    def register_price_choice(self, proposal) -> str:
-        token = secrets.token_urlsafe(32)
+    def register_price_choice(self, proposal, *, token: str | None = None) -> str:
+        token = token or secrets.token_urlsafe(32)
         with self.connect() as db:
-            db.execute("INSERT INTO price_choices VALUES (?, ?, NULL)", (token, proposal.model_dump_json()))
+            db.execute("INSERT OR IGNORE INTO price_choices VALUES (?, ?, NULL)", (token, proposal.model_dump_json()))
         return token
+
+    def price_choice_result(self, token: str) -> Quotation | Escalation | None:
+        with self.connect() as db:
+            row = db.execute("SELECT decision FROM price_choices WHERE token = ?", (token,)).fetchone()
+        if row is None:
+            raise KeyError(token)
+        return PRICE_CHOICE_RESULT.validate_json(row["decision"]) if row["decision"] is not None else None
 
     def price_choice(self, token: str):
         from app.price_fixes import PriceFixProposal

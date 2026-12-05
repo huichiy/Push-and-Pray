@@ -5,6 +5,7 @@ docs/handoffs/
 .venv/
 __pycache__/
 .pytest_cache/
+backend/.conversation/
 
 .next/
 node_modules/

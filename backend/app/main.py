@@ -1,16 +1,16 @@
 import os
 from datetime import UTC, datetime, time
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated
 
 from agents import Model
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
 
 from app.contracts import Escalation, Quotation, RFQRequest
+from app.conversation_api import router as conversation_router
 from app.core_agent import CoreAgentError, resolve_price_fix, run_core_agent
 from app.price_fixes import PriceFixProposal
 from app.erp_cost_agent import ERPCostAgent
@@ -20,11 +20,13 @@ from app.sales_agent import SalesAgent, SalesExtraction, SalesExtractionError
 from app.sales_agent_adapter import RealSalesAgent
 from app.stub_agents import StubCostAgent, StubSalesAgent
 from app.review_api import get_review_store, router as review_router
+from app.rfq_responses import HoldingReply, PriceChoice, PriceChoiceDecision, get_core_model
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 app = FastAPI(title="Push-and-Pray")
 app.include_router(review_router)
+app.include_router(conversation_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
@@ -46,32 +48,7 @@ async def extract_rfq(request: RFQRequest) -> SalesExtraction:
         raise HTTPException(503, "RFQ extraction is temporarily unavailable.") from exc
 
 
-class HoldingReply(BaseModel):
-    rfq_id: str
-    status: Literal["escalated"] = "escalated"
-    message: str = "We received your request. Our team will review it and get back to you."
-    status_path: str
-
-
-class PriceChoice(BaseModel):
-    rfq_id: str
-    status: Literal["price_choice"] = "price_choice"
-    message: str = "We can offer the following revised price. Would you like to accept it or ask our team to review your request?"
-    proposed_quotation: Quotation
-    decision_path: str
-
-
-class PriceChoiceDecision(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    action: Literal["accept", "decline"]
-
-
 received_escalations: list[Escalation] = []
-
-
-def get_core_model() -> Model | None:
-    """Use the configured model unless the caller injects a test model."""
-    return None
 
 
 @app.post("/rfq", response_model=Quotation | PriceChoice, responses={202: {"model": HoldingReply}})
