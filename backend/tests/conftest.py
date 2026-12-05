@@ -14,6 +14,13 @@ def isolated_reviews(tmp_path, monkeypatch):
     monkeypatch.setattr("app.main.received_escalations", [])
 
 
+@pytest.fixture(autouse=True)
+def offline_agent_environment(isolated_reviews, monkeypatch):
+    """Clear provider settings after app.main has loaded the developer's .env."""
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("ERP_DATABASE_URL", raising=False)
+
+
 @pytest.fixture
 def rfq():
     deadline = date.today() + timedelta(days=14)

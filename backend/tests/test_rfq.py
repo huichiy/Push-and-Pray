@@ -22,9 +22,6 @@ def test_health():
 
 @pytest.fixture
 def use_model(monkeypatch):
-    monkeypatch.delenv("ERP_DATABASE_URL", raising=False)
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-
     def inject(model):
         monkeypatch.setitem(app.dependency_overrides, get_core_model, lambda: model)
 
@@ -60,7 +57,7 @@ def test_submit_rfq_returns_only_customer_facing_quotation(rfq, scripted_model, 
     }
 
 
-def test_escalation_returns_holding_reply_and_appears_after_fixtures(
+def test_escalation_returns_holding_reply_and_is_listed_with_fixtures(
     rfq, judgement, scripted_model, use_model, monkeypatch
 ):
     monkeypatch.setattr("app.main.received_escalations", [])
@@ -74,10 +71,10 @@ def test_escalation_returns_holding_reply_and_appears_after_fixtures(
     assert client.get(reply["status_path"]).json() == {"status": "pending", "quotation": None}
     assert reply["status"] == "escalated"
     assert reply["message"]
-    entries = client.get("/escalations").json()
-    assert entries[:-1] == before
-    assert entries[-1]["rfq_id"] == reply["rfq_id"]
-    assert [r["rule_id"] for r in entries[-1]["failed_rules"]] == ["PR-01"]
+    entries = {e["rfq_id"]: e for e in client.get("/escalations").json()}
+    submitted = entries.pop(reply["rfq_id"])
+    assert entries == {e["rfq_id"]: e for e in before}
+    assert [r["rule_id"] for r in submitted["failed_rules"]] == ["PR-01"]
 
 
 def test_model_unavailable_returns_503(rfq, use_model):
@@ -124,8 +121,8 @@ def test_missing_description_reaches_review_with_no_erp_match(
 
     response = client.post("/rfq", json=rfq.model_dump())
     assert response.status_code == 202
-    entry = client.get("/escalations").json()[-1]
-    assert entry["rfq_id"] == response.json()["rfq_id"]
+    rfq_id = response.json()["rfq_id"]
+    entry = next(e for e in client.get("/escalations").json() if e["rfq_id"] == rfq_id)
     assert "PR-01" in [c["rule_id"] for c in entry["failed_rules"]]
     item = entry["draft_quote"]["line_items"][0]
     assert item["part_match"] is None

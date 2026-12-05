@@ -17,6 +17,10 @@ def report():
     return client.get(f"/escalations/{RFQ}").json()
 
 
+def fixture_escalation(store):
+    return next(entry for entry in store.all() if entry.rfq_id == RFQ)
+
+
 @pytest.mark.parametrize("action,prices,total,status", [
     ("approve", None, "800.00", "approved"),
     ("edit", ["9.25"], "925.00", "approved"),
@@ -66,13 +70,14 @@ def test_invalid_edits_do_not_publish_or_log(prices):
 def test_unmatched_or_inconsistent_draft_cannot_be_approved():
     report()
     store = get_review_store()
-    draft = store.all()[0].model_copy(deep=True)
+    original = fixture_escalation(store)
+    draft = original.model_copy(deep=True)
     draft.rfq_id = "unmatched"
     draft.draft_quote.line_items[0].part_match = None
     store.register(draft)
     assert client.post("/escalations/unmatched/decision", json={"action": "approve", "reviewer": "R"}).status_code == 422
     draft.rfq_id = "inconsistent"
-    draft.draft_quote.line_items[0].part_match = store.all()[0].draft_quote.line_items[0].part_match
+    draft.draft_quote.line_items[0].part_match = original.draft_quote.line_items[0].part_match
     draft.draft_quote.total_price = Decimal("1")
     store.register(draft)
     assert client.post("/escalations/inconsistent/decision", json={"action": "approve", "reviewer": "R"}).status_code == 422
@@ -112,7 +117,6 @@ def test_suggested_fix_is_only_a_proposal():
 def test_live_core_escalation_can_be_reviewed(rfq, judgement, scripted_model, monkeypatch):
     from app.main import get_core_model
     judgement["checks"][0]["passed"] = False
-    monkeypatch.delenv("ERP_DATABASE_URL", raising=False)
     monkeypatch.setitem(app.dependency_overrides, get_core_model, lambda: scripted_model())
     response = client.post("/rfq", json=rfq.model_dump())
     assert response.status_code == 202
@@ -125,7 +129,7 @@ def test_live_core_escalation_can_be_reviewed(rfq, judgement, scripted_model, mo
 def test_multiple_line_edit_recalculates_every_line():
     report()
     store = get_review_store()
-    escalation = store.all()[0].model_copy(deep=True)
+    escalation = fixture_escalation(store).model_copy(deep=True)
     escalation.rfq_id = "multiple-lines"
     second = escalation.draft_quote.line_items[0].model_copy(deep=True)
     second.extracted.quantity.value = 3
@@ -146,7 +150,7 @@ def test_real_erp_evidence_and_history_are_limited_to_cited_rows(monkeypatch):
 
     report()
     store = get_review_store()
-    escalation = store.all()[0].model_copy(deep=True)
+    escalation = fixture_escalation(store).model_copy(deep=True)
     escalation.rfq_id = "real-evidence"
     cost = escalation.draft_quote.line_items[0].cost_breakdown[0]
     cost.erp_row = ERPRowReference(table="erp.component_prices", record_id="PRICE-current")
