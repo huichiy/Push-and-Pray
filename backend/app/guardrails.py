@@ -5,11 +5,14 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 from operator import ge, gt, le, lt
-from typing import Annotated, Self
+from typing import TYPE_CHECKING, Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.contracts import DraftQuote, NonBlank, PolicyCheckResult, PolicyRuleId
+from app.contracts import DraftQuote, DraftQuoteLineItem, NonBlank, PolicyCheckResult, PolicyRuleId
+
+if TYPE_CHECKING:
+    from app.price_fixes import PriceFixProposal
 
 Threshold = Annotated[Decimal, Field(allow_inf_nan=False)]
 
@@ -71,17 +74,23 @@ def price_spike(draft_quote: DraftQuote) -> Measurement:
     return Measurement(largest_increase, reason)
 
 
+def rush_days_short(draft_quote: DraftQuote, line: DraftQuoteLineItem) -> int | None:
+    deadline = line.extracted.requested_delivery_date.value
+    if deadline is None or line.standard_lead_time_days is None:
+        return None
+    return line.standard_lead_time_days - (deadline - draft_quote.rfq_date).days
+
+
 def rush_deadline(draft_quote: DraftQuote) -> Measurement:
     delivery_days = []
     for line in draft_quote.line_items:
-        deadline = line.extracted.requested_delivery_date.value
-        standard = line.standard_lead_time_days
-        if deadline is None or standard is None:
+        short = rush_days_short(draft_quote, line)
+        if short is None:
             return Measurement(None, f"{line.description} requires a requested delivery date and standard lead time")
-        delivery_days.append(((deadline - draft_quote.rfq_date).days, standard))
+        delivery_days.append((short, line.standard_lead_time_days))
 
-    requested, standard = max(delivery_days, key=lambda days: days[1] - days[0])
-    return Measurement(Decimal(standard - requested), f"{requested} days requested, standard lead time {standard}")
+    short, standard = max(delivery_days)
+    return Measurement(Decimal(short), f"{standard - short} days requested, standard lead time {standard}")
 
 
 def total_price(draft_quote: DraftQuote) -> Measurement:
@@ -186,12 +195,14 @@ def check_guardrails(
     *,
     rules: Sequence[Guardrail] = DEFAULT_GUARDRAILS,
     price_fix_original: DraftQuote | None = None,
+    accepted_price_fix: "PriceFixProposal | None" = None,
 ) -> list[PolicyCheckResult]:
     """Run all Guardrails. PR-02 and PR-06 use Draft Quote totals.
 
     PR-03 inspects each eligible cost row and reports the largest price increase.
     PR-05 checks each line and reports the greatest lead-time shortfall in calendar days.
     """
+    valid_offer = accepted_price_fix is not None and accepted_price_fix.valid_candidate(draft_quote)
     results = []
     for configured_rule in rules:
         rule = Guardrail.model_validate(configured_rule)
@@ -202,9 +213,13 @@ def check_guardrails(
         )
         if rule.id == "PR-03" and not passed and measurement.value is not None and price_fix_original is not None:
             from app.price_fixes import valid_price_fix
-            if valid_price_fix(price_fix_original, draft_quote):
+            if (valid_offer and accepted_price_fix.current_cost_reprice) or valid_price_fix(price_fix_original, draft_quote):
                 passed = True
                 measurement = Measurement(measurement.value, measurement.reason + "; resolved by a capped re-price on recorded current costs")
+        if (rule.id == "PR-05" and not passed and measurement.value is not None and valid_offer
+                and any(r.rule_id == "PR-05" for r in accepted_price_fix.learned_rules)):
+            passed = True
+            measurement = Measurement(measurement.value, measurement.reason + "; Customer accepted the learned rush surcharge")
         results.append(
             PolicyCheckResult(
                 rule_id=rule.id,

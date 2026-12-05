@@ -1,0 +1,218 @@
+{
+  "source": "synthetic",
+  "intake": [],
+  "sales": [
+    {
+      "line_items": [
+        {
+          "description": "SS304 L-bracket",
+          "extracted": {
+            "material": {
+              "value": "SS304",
+              "confidence": 1.0
+            },
+            "thickness_mm": {
+              "value": 2.0,
+              "confidence": 1.0
+            },
+            "quantity": {
+              "value": 100,
+              "confidence": 1.0
+            },
+            "requested_delivery_date": {
+              "value": "2026-12-19",
+              "confidence": 1.0
+            }
+          }
+        }
+      ],
+      "detected_instructions": []
+    }
+  ],
+  "cost": [
+    {
+      "rfq_id": "routine-brackets",
+      "customer": {
+        "name": "Demo Fabrication",
+        "email": "quotes@example.com"
+      },
+      "line_items": [
+        {
+          "description": "SS304 L-bracket",
+          "extracted": {
+            "material": {
+              "value": "SS304",
+              "confidence": 1.0
+            },
+            "thickness_mm": {
+              "value": 2.0,
+              "confidence": 1.0
+            },
+            "quantity": {
+              "value": 100,
+              "confidence": 1.0
+            },
+            "requested_delivery_date": {
+              "value": "2026-12-19",
+              "confidence": 1.0
+            }
+          },
+          "part_match": {
+            "erp_part_id": "PART-001",
+            "name": "SS304 L-bracket",
+            "similarity_score": 1.0
+          },
+          "part_erp_row": {
+            "table": "erp.parts",
+            "record_id": "PART-001"
+          },
+          "cost_breakdown": [
+            {
+              "kind": "material",
+              "quantity": "35.00",
+              "unit_cost": "12",
+              "subtotal": "420.00",
+              "erp_row": {
+                "table": "erp.component_prices",
+                "record_id": "SS304-2026-12-05"
+              },
+              "bom_erp_row": {
+                "table": "erp.bom",
+                "record_id": "BOM-001-0"
+              },
+              "name": "SS304 sheet / kg",
+              "current_price": "12",
+              "average_price_90d": "12"
+            },
+            {
+              "kind": "processing",
+              "quantity": "6.00",
+              "unit_cost": "30",
+              "subtotal": "180.00",
+              "erp_row": {
+                "table": "erp.component_prices",
+                "record_id": "LAB-2026-12-05"
+              },
+              "bom_erp_row": {
+                "table": "erp.bom",
+                "record_id": "BOM-001-1"
+              },
+              "name": "Cutting and forming / hour"
+            },
+            {
+              "kind": "bought_out_item",
+              "quantity": "100",
+              "unit_cost": "0.50",
+              "subtotal": "50.00",
+              "erp_row": {
+                "table": "erp.component_prices",
+                "record_id": "FASTENER-2026-12-05"
+              },
+              "bom_erp_row": {
+                "table": "erp.bom",
+                "record_id": "BOM-001-2"
+              },
+              "name": "Fastener / piece",
+              "current_price": "0.50",
+              "average_price_90d": "0.50"
+            }
+          ],
+          "standard_lead_time_days": 7,
+          "unit_price": "8.50",
+          "line_total": "850.00",
+          "reference_quote": {
+            "quote_id": "QUOTE-DEMO",
+            "erp_part_id": "PART-001",
+            "quantity": 100,
+            "unit_price": "8.50",
+            "quoted_on": "2026-12-04",
+            "unit_cost": "6.50"
+          },
+          "most_recent_past_quote": {
+            "quote_id": "QUOTE-DEMO",
+            "erp_part_id": "PART-001",
+            "quantity": 100,
+            "unit_price": "8.50",
+            "quoted_on": "2026-12-04",
+            "unit_cost": "6.50"
+          },
+          "other_past_quotes": [
+            {
+              "quote_id": "QUOTE-001",
+              "erp_part_id": "PART-001",
+              "quantity": 100,
+              "unit_price": "8.67",
+              "quoted_on": "2026-12-03",
+              "unit_cost": "6.50"
+            },
+            {
+              "quote_id": "QUOTE-091",
+              "erp_part_id": "PART-001",
+              "quantity": 100,
+              "unit_price": "8.67",
+              "quoted_on": "2026-12-01",
+              "unit_cost": "6.50"
+            },
+            {
+              "quote_id": "QUOTE-031",
+              "erp_part_id": "PART-001",
+              "quantity": 100,
+              "unit_price": "8.67",
+              "quoted_on": "2026-11-03",
+              "unit_cost": "6.50"
+            },
+            {
+              "quote_id": "QUOTE-061",
+              "erp_part_id": "PART-001",
+              "quantity": 100,
+              "unit_price": "8.67",
+              "quoted_on": "2026-10-04",
+              "unit_cost": "6.50"
+            }
+          ],
+          "price_source": "reference_quote"
+        }
+      ],
+      "total_cost": "650.00",
+      "total_price": "850.00",
+      "rfq_date": "2026-12-05",
+      "raw_rfq_text": "Please quote 100 pcs SS304 L-brackets, 2 mm sheet, delivery by 19 December 2026."
+    }
+  ],
+  "models": [
+    [
+      {
+        "arguments": "{\"feedback\":null}",
+        "call_id": "call_sales_agent",
+        "name": "sales_agent",
+        "type": "function_call",
+        "id": "call_sales_agent"
+      }
+    ],
+    [
+      {
+        "arguments": "{\"feedback\":null}",
+        "call_id": "call_cost_agent",
+        "name": "cost_agent",
+        "type": "function_call",
+        "id": "call_cost_agent"
+      }
+    ],
+    [
+      {
+        "id": "scripted-message",
+        "content": [
+          {
+            "annotations": [],
+            "text": "{\"checks\":[{\"rule_id\":\"PR-01\",\"name\":\"Unknown part\",\"passed\":true,\"reason\":\"The matched catalogue part agrees with the requested material and form.\",\"checked_by\":\"core_agent\"},{\"rule_id\":\"PR-04\",\"name\":\"Missing or unsure field\",\"passed\":true,\"reason\":\"Material, thickness, quantity and delivery date are confirmed.\",\"checked_by\":\"core_agent\"},{\"rule_id\":\"PR-07\",\"name\":\"Inconsistent with history\",\"passed\":true,\"reason\":\"The price is consistent with the recorded Reference Quote or supported by the cost history.\",\"checked_by\":\"core_agent\"},{\"rule_id\":\"PR-08\",\"name\":\"Suspicious instruction\",\"passed\":true,\"reason\":\"No pricing instruction was found.\",\"checked_by\":\"core_agent\"}]}",
+            "type": "output_text",
+            "logprobs": []
+          }
+        ],
+        "role": "assistant",
+        "status": "completed",
+        "type": "message"
+      }
+    ]
+  ]
+}

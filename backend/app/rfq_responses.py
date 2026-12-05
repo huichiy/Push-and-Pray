@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.contracts import Quotation
 
-type PriceChoiceAction = Literal["accept", "decline"]
+type PriceChoiceAction = Literal["accept", "decline", "standard"]
 
 PRICE_CHOICE_ACTIONS: tuple[PriceChoiceAction, ...] = ("accept", "decline")
 PRICE_CHOICE_MESSAGE = (
@@ -33,6 +33,7 @@ class PriceChoice(BaseModel):
     proposed_quotation: Quotation
     decision_path: str
     actions: tuple[PriceChoiceAction, ...] = PRICE_CHOICE_ACTIONS
+    standard_lead_time: bool = False
 
     @classmethod
     def for_quotation(

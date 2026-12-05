@@ -1,5 +1,6 @@
 import json
 import os
+from contextvars import ContextVar
 from decimal import Decimal, ROUND_CEILING
 from pathlib import Path
 
@@ -13,10 +14,13 @@ from app.review import ReviewDecision, ReviewStore
 
 router = APIRouter()
 _store = None
+evaluation_store = ContextVar[ReviewStore | None]("evaluation_store", default=None)
 
 
 def get_review_store() -> ReviewStore:
     global _store
+    if (staged := evaluation_store.get()) is not None:
+        return staged
     if _store is None:
         _store = ReviewStore(os.getenv("REVIEW_DATABASE_PATH", str(Path(__file__).resolve().parents[1] / "reviews.sqlite3")))
     return _store

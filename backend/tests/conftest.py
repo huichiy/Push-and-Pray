@@ -11,7 +11,6 @@ from app.contracts import RFQRequest
 def isolated_reviews(tmp_path, monkeypatch):
     from app.review import ReviewStore
     monkeypatch.setattr("app.review_api._store", ReviewStore(tmp_path / "reviews.sqlite3"))
-    monkeypatch.setattr("app.main.received_escalations", [])
 
 
 @pytest.fixture(autouse=True)
