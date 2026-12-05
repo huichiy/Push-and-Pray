@@ -2,9 +2,9 @@
 
 import { type FormEvent, useState } from "react";
 import { backendUrl } from "./backend";
-import type { HoldingReply, Quotation } from "./quotation";
+import type { HoldingReply, PriceChoice, Quotation } from "./quotation";
 
-type Exchange = { message: string; reply: Quotation | HoldingReply };
+type Exchange = { message: string; reply: Quotation | HoldingReply | PriceChoice };
 
 export default function Home() {
   const [message, setMessage] = useState("");
@@ -38,9 +38,31 @@ export default function Home() {
         return;
       }
 
-      const reply: Quotation | HoldingReply = await response.json();
+      const reply: Exchange["reply"] = await response.json();
       setExchanges((previous) => [...previous, { message: submittedMessage, reply }]);
       setMessage("");
+    } catch {
+      setError("Could not reach the Quotation Agent. Try again.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function choosePrice(choice: PriceChoice, action: "accept" | "decline") {
+    setSending(true);
+    setError("");
+    try {
+      const response = await fetch(`${backendUrl}${choice.decision_path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (!response.ok) {
+        setError(response.status === 409 ? "This price choice has already been answered." : "Your choice could not be completed. Please try again.");
+        return;
+      }
+      const reply: Quotation | HoldingReply = await response.json();
+      setExchanges((previous) => previous.map((exchange) => exchange.reply.rfq_id === choice.rfq_id ? { ...exchange, reply } : exchange));
     } catch {
       setError("Could not reach the Quotation Agent. Try again.");
     } finally {
@@ -59,7 +81,14 @@ export default function Home() {
             <p className="message">
               <strong>You</strong><br />{message}
             </p>
-            {"status" in reply ? <p>{reply.message} <a href={reply.status_path}>Check RFQ status</a></p> : <QuotationCard quotation={reply} />}
+            {"status" in reply ? reply.status === "price_choice" ? (
+              <div>
+                <p>{reply.message}</p>
+                <QuotationCard quotation={reply.proposed_quotation} proposed />
+                <button disabled={sending} onClick={() => choosePrice(reply, "accept")}>Accept revised price</button>{" "}
+                <button disabled={sending} onClick={() => choosePrice(reply, "decline")}>Decline and request review</button>
+              </div>
+            ) : <p>{reply.message} <a href={reply.status_path}>Check RFQ status</a></p> : <QuotationCard quotation={reply} />}
           </div>
         ))}
       </section>
@@ -92,10 +121,10 @@ export default function Home() {
   );
 }
 
-function QuotationCard({ quotation }: { quotation: Quotation }) {
+function QuotationCard({ quotation, proposed = false }: { quotation: Quotation; proposed?: boolean }) {
   return (
     <article className="quotation">
-      <h2>{quotation.is_demo ? "Demo Quotation" : "Quotation"}</h2>
+      <h2>{proposed ? "Proposed revised price" : quotation.is_demo ? "Demo Quotation" : "Quotation"}</h2>
       {quotation.is_demo && <p>Sample prices for a fixture RFQ.</p>}
       <ul>
         {quotation.line_items.map((item, index) => (

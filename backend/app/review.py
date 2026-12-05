@@ -34,6 +34,39 @@ class ReviewStore:
             db.execute("""CREATE TABLE IF NOT EXISTS reviews (
                 rfq_id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL,
                 escalation TEXT NOT NULL, decision TEXT, quotation TEXT)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS price_choices (
+                token TEXT PRIMARY KEY, proposal TEXT NOT NULL, decision TEXT)""")
+
+    def register_price_choice(self, proposal) -> str:
+        token = secrets.token_urlsafe(32)
+        with self.connect() as db:
+            db.execute("INSERT INTO price_choices VALUES (?, ?, NULL)", (token, proposal.model_dump_json()))
+        return token
+
+    def price_choice(self, token: str):
+        from app.price_fixes import PriceFixProposal
+        with self.connect() as db:
+            row = db.execute("SELECT * FROM price_choices WHERE token = ?", (token,)).fetchone()
+        if row is None:
+            raise KeyError(token)
+        if row["decision"] is not None:
+            raise FileExistsError("This price choice has already been decided")
+        return PriceFixProposal.model_validate_json(row["proposal"])
+
+    def finish_price_choice(self, token: str, decision: Quotation | Escalation) -> str | None:
+        """Commit the choice and any Escalation together, even across server workers."""
+        status_token = None
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            updated = db.execute("UPDATE price_choices SET decision = ? WHERE token = ? AND decision IS NULL",
+                                 (decision.model_dump_json(), token))
+            if updated.rowcount != 1:
+                raise FileExistsError("This price choice has already been decided")
+            if isinstance(decision, Escalation):
+                status_token = secrets.token_urlsafe(32)
+                db.execute("INSERT INTO reviews VALUES (?, ?, ?, NULL, NULL)",
+                           (decision.rfq_id, status_token, decision.model_dump_json()))
+        return status_token
 
     @contextmanager
     def connect(self):

@@ -113,6 +113,7 @@ def test_live_core_escalation_can_be_reviewed(rfq, judgement, scripted_model, mo
     from app.main import get_core_model
     judgement["checks"][0]["passed"] = False
     monkeypatch.delenv("ERP_DATABASE_URL", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setitem(app.dependency_overrides, get_core_model, lambda: scripted_model())
     response = client.post("/rfq", json=rfq.model_dump())
     assert response.status_code == 202

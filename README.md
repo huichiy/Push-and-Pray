@@ -75,6 +75,26 @@ Database tests are opt-in because they create a schema, role and seed records. P
 disposable pgvector database and run `uv run pytest`. Without it, the three integration tests are skipped.
 The tests verify SQL pricing, Customer isolation, seed idempotence, and write rejection even when transaction read-only mode is disabled.
 
+## Customer price Fix Attempts (issue #8)
+
+When PR-02 or PR-03 fails without another blocking rule, `/rfq` offers a revised price
+with Accept and Decline controls in the chat. Each unit price moves toward 25% margin,
+capped at 115% of its Reference Quote price (or first Draft Quote price), rounded down
+to cents at the cap. A fix that cannot restore 15% margin escalates with its attempted fix.
+
+Offers persist in the review SQLite database behind unguessable, single-use choice tokens.
+Accept re-runs all four Core Agent Judgement Rules on the saved candidate and then all four
+code Guardrails; it does not start another extraction or fix round. PR-03 retains the actual
+spike evidence and recognizes only a verified capped re-price on current costs as resolved.
+For PR-07, percentage price change must match recorded percentage unit-cost change within
+two percentage points; missing historical cost evidence requires review. Decline records
+the Customer's reason in the Escalation and returns its status link. Model failures leave
+the offer unanswered so the Customer can retry. Duplicate decisions return HTTP 409.
+
+Run `python -m pytest tests/test_price_fixes.py` in the backend environment for the scripted
+repeat-bracket demo, cap checks, acceptance/decline flow, and safety regression checks.
+These use recorded synthetic costs and scripted model judgements, without live API calls.
+
 ## Escalation Report and Reviewer decisions (issue #10)
 
 This work builds on Core Agent PR #26. `/review` opens each Escalation's ER-1–ER-8 report,
