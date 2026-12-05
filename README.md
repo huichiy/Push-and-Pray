@@ -103,6 +103,10 @@ two percentage points; missing historical cost evidence requires review. Decline
 the Customer's reason in the Escalation and returns its status link. Model failures leave
 the offer unanswered so the Customer can retry. Duplicate decisions return HTTP 409.
 
+For a returning Customer (#22), the chat matches their email without regard to case and
+offers their last choice first: accepting the revised price or asking for team review.
+The Customer confirms a choice for each RFQ. Preferences affect the order of the options only.
+
 Run `python -m pytest tests/test_price_fixes.py` in the backend environment for the scripted
 repeat-bracket demo, cap checks, acceptance/decline flow, and safety regression checks.
 These use recorded synthetic costs and scripted model judgements, without live API calls.

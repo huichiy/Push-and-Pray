@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, computed_field, model_validator
 from app.agent_ports import CostAgent, SalesAgent, SalesExtraction
 from app.contracts import Customer, DraftQuote, Escalation, FixAttempt, PolicyCheckResult, Quotation, RFQRequest
 from app.guardrails import check_guardrails
-from app.price_fixes import PriceFixProposal, price_history_check, propose_price_fix, valid_price_fix
+from app.price_fixes import PRICE_FIX_DECLINED, PriceFixProposal, price_history_check, propose_price_fix, valid_price_fix
 
 
 class JudgementCheck(PolicyCheckResult):
@@ -224,7 +224,7 @@ async def resolve_price_fix(proposal: PriceFixProposal, *, accept: bool, model: 
     """Rejudge the saved candidate without re-extraction, re-costing, or a second fix round."""
     if not accept:
         escalation = proposal.original.model_copy(deep=True)
-        escalation.fix_attempts.append(FixAttempt(description="Offered capped re-price", outcome="Customer declined the revised price."))
+        escalation.fix_attempts.append(FixAttempt(description="Offered capped re-price", outcome=PRICE_FIX_DECLINED))
         return escalation
     draft = proposal.candidate
     if not valid_price_fix(proposal.original.draft_quote, draft):

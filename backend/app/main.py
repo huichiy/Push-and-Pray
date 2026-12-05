@@ -64,10 +64,9 @@ async def submit_rfq(
     except CoreAgentError as exc:
         raise HTTPException(503, "We couldn't complete your RFQ review. Please try again.") from exc
     if isinstance(result.decision, PriceFixProposal):
-        token = get_review_store().register_price_choice(result.decision)
-        return PriceChoice(rfq_id=result.decision.candidate.rfq_id,
-                           proposed_quotation=Quotation.from_draft_quote(result.decision.candidate),
-                           decision_path=f"/rfq/price-choices/{token}")
+        store = get_review_store()
+        token = store.register_price_choice(result.decision)
+        return store.price_choice_reply(result.decision, token)
     if isinstance(result.decision, Escalation):
         received_escalations.append(result.decision)
         token = get_review_store().register(result.decision)
@@ -83,7 +82,7 @@ async def choose_price(token: str, request: PriceChoiceDecision,
     try:
         proposal = store.price_choice(token)
         decision = await resolve_price_fix(proposal, accept=request.action == "accept", model=model)
-        status_token = store.finish_price_choice(token, decision)
+        status_token = store.finish_price_choice(token, decision, action=request.action)
     except KeyError:
         raise HTTPException(404, "Price choice not found") from None
     except FileExistsError as exc:
