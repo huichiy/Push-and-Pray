@@ -104,6 +104,38 @@ button:disabled {
   margin-top: 1rem;
 }
 
+.extracted-fields {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.extracted-fields + .extracted-fields {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #ccd7d2;
+}
+
+.extracted-fields > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.15rem 0.75rem;
+}
+
+.extracted-fields dt {
+  font-weight: 600;
+}
+
+.extracted-fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.extracted-fields small {
+  display: block;
+  color: #456158;
+}
+
 .escalation summary {
   cursor: pointer;
 }

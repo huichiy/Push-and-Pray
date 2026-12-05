@@ -9,11 +9,11 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/), Node.js 2
 - **Backend** at `http://localhost:8000`. From `backend/`, run `uv run uvicorn app.main:app --reload`.
 - **Frontend** at `http://localhost:3000`. Run `pnpm install` once in `frontend/`, then run `pnpm dev` there.
 
-The chat returns a Demo Quotation priced from a synthetic Draft Quote. `/review` lists fixture Escalations from the four Guardrails. `/evaluation` is a placeholder.
+The chat shows the Sales Agent's extracted fields and confidence scores. `/review` lists fixture Escalations from the four Guardrails. `/evaluation` is a placeholder.
 
 ## Local settings
 
-For Supabase and OpenAI integration, copy `backend/.env.example` to `backend/.env`, then fill in `SUPABASE_URL`, `SUPABASE_KEY`, and `OPENAI_API_KEY`. The backend loads this file on startup. The demo runs with no credentials.
+For Supabase and OpenAI integration, copy `backend/.env.example` to `backend/.env`, then fill in `SUPABASE_URL`, `SUPABASE_KEY`, and `OPENAI_API_KEY` as needed. The backend loads this file on startup.
 
 Set `NEXT_PUBLIC_BACKEND_URL` in `frontend/.env.local` to use a different backend URL. It defaults to `http://localhost:8000`.
 
@@ -23,6 +23,12 @@ Set `NEXT_PUBLIC_BACKEND_URL` in `frontend/.env.local` to use a different backen
 - In `frontend/`, run `pnpm build`.
 
 The shared Pydantic contracts are in `backend/app/contracts.py`. The Guardrail schema, default thresholds, and runner are in `backend/app/guardrails.py`. Tests can import the synthetic Draft Quotes from `app.fixtures`.
+
+## Text RFQ extraction (issue #4)
+
+The chat calls `POST /rfq/extract` to display part description, material, thickness, quantity, and requested delivery date. Missing or ambiguous fields show as unconfirmed. The Sales Agent uses the existing Draft Quote field types and exposes description confidence alongside them.
+
+Set `OPENAI_API_KEY` for model-based extraction. You can set `SALES_AGENT_MODEL` to another model that supports Structured Outputs. Without a key, the local demo reads explicit specifications for a single familiar part. Try “Please quote 100 SS304 mounting brackets, 2 mm thick, by 19 December 2026.”
 
 ## Mock ERP and Cost Agent (task #5)
 
