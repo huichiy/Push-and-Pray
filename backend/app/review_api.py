@@ -10,6 +10,7 @@ from psycopg import sql
 
 from app.contracts import Escalation
 from app.erp import open_erp
+from app.learning import LearnedPanelItem, LearnedRule
 from app.review import ReviewDecision, ReviewStore
 
 router = APIRouter()
@@ -31,6 +32,19 @@ def row_or_404(rfq_id):
         return get_review_store().get(rfq_id)
     except KeyError:
         raise HTTPException(404, "Escalation not found") from None
+
+
+@router.get("/learned")
+def learned_panel() -> list[LearnedPanelItem]:
+    return get_review_store().learned_panel()
+
+
+@router.post("/learned/{rule_id}/undo")
+def undo_learned_rule(rule_id: int) -> LearnedRule:
+    try:
+        return get_review_store().undo_learned_rule(rule_id)
+    except KeyError:
+        raise HTTPException(404, "Learned Rule not found") from None
 
 
 def evidence_refs(value):

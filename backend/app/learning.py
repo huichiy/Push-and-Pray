@@ -37,6 +37,10 @@ class LearnedRule(BaseModel):
     undone_at: datetime | None
 
 
+class LearnedPanelItem(LearnedRule):
+    customer_name: str | None
+
+
 def create_learned_rules_table(db: sqlite3.Connection) -> None:
     db.execute("""CREATE TABLE IF NOT EXISTS learned_rules (
         id INTEGER PRIMARY KEY, customer_email TEXT NOT NULL, rule_id TEXT NOT NULL,

@@ -105,3 +105,27 @@ def test_learned_adjustment_over_price_cap_records_failed_fix_attempt(rush):
     escalation = next(e for e in get_review_store().all() if e.rfq_id == response.json()["rfq_id"])
     assert [r.rule_id for r in escalation.failed_rules] == ["PR-05"]
     assert any("cap" in (a.description + a.outcome).lower() for a in escalation.fix_attempts)
+
+
+def test_learned_panel_undo_preserves_audit_and_next_rush_escalates(rush):
+    source = reviewer_edit(rush, "8.80")
+    assert client.post("/rfq", json=rush).json()["status"] == "price_choice"
+    listed = client.get("/learned")
+    assert listed.status_code == 200
+    rule, = listed.json()
+    assert (rule["customer_name"], rule["customer_email"], rule["rule_id"], rule["part_family"]) == (
+        "XYZ", rush["customer_email"], "PR-05", "bracket",
+    )
+    assert Decimal(rule["adjustment"]) == Decimal("0.10")
+    assert (rule["source_rfq_id"], rule["source_decision"], rule["times_fired"]) == (source, "edit", 1)
+    assert rule["created_at"] and rule["undone_at"] is None
+    path = f"/learned/{rule['id']}/undo"
+    undone = client.post(path)
+    assert undone.status_code == 200 and undone.json()["undone_at"]
+    assert client.post(path).json() == undone.json()
+    assert client.get("/learned").json() == []
+    next_rfq = client.post("/rfq", json=rush)
+    assert next_rfq.status_code == 202
+    report = client.get(f"/escalations/{next_rfq.json()['rfq_id']}").json()
+    assert [rule["rule_id"] for rule in report["escalation"]["failed_rules"]] == ["PR-05"]
+    assert client.post("/learned/-1/undo").status_code == 404

@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, TypeAdapter, model_validator
 
 from app.contracts import DraftQuote, Escalation, NonBlank, Quotation
-from app.learning import LearnedRule, active_rules, create_learned_rules_table, mark_rules_fired, record_reviewer_edit
+from app.learning import LearnedPanelItem, LearnedRule, active_rules, create_learned_rules_table, mark_rules_fired, record_reviewer_edit
 from app.price_fixes import PRICE_FIX_DECLINED, PriceFixProposal
 from app.rfq_responses import PriceChoice, PriceChoiceAction
 
@@ -157,6 +157,23 @@ class ReviewStore:
     def mark_learned_rules_fired(self, rule_ids: set[int]) -> bool:
         with self.connect() as db:
             return mark_rules_fired(db, rule_ids)
+
+    def learned_panel(self) -> list[LearnedPanelItem]:
+        with self.connect() as db:
+            rows = db.execute("""SELECT rule.*,
+                       json_extract(review.escalation, '$.draft_quote.customer.name') AS customer_name
+                       FROM learned_rules AS rule
+                       LEFT JOIN reviews AS review ON review.rfq_id = rule.source_rfq_id
+                       WHERE rule.undone_at IS NULL ORDER BY rule.id DESC""")
+            return [LearnedPanelItem.model_validate(dict(row)) for row in rows]
+
+    def undo_learned_rule(self, rule_id: int) -> LearnedRule:
+        with self.connect() as db:
+            row = db.execute("""UPDATE learned_rules SET undone_at = COALESCE(undone_at, ?)
+                                WHERE id = ? RETURNING *""", (datetime.now(UTC).isoformat(), rule_id)).fetchone()
+            if row is None:
+                raise KeyError(rule_id)
+            return LearnedRule.model_validate(dict(row))
 
     def decide(self, rfq_id: str, decision: ReviewDecision):
         with self.connect() as db:
