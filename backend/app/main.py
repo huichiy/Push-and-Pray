@@ -15,6 +15,7 @@ from app.core_agent import CoreAgentError, run_core_agent
 from app.erp_cost_agent import ERPCostAgent
 from app.fixtures import fixture_guardrail_draft_quotes
 from app.guardrails import check_guardrails
+from app.sales_agent import SalesAgent, SalesExtraction, SalesExtractionError
 from app.stub_agents import StubCostAgent, StubSalesAgent
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
@@ -31,6 +32,14 @@ app.add_middleware(
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.post("/rfq/extract")
+async def extract_rfq(request: RFQRequest) -> SalesExtraction:
+    try:
+        return await SalesAgent().extract(request)
+    except SalesExtractionError as exc:
+        raise HTTPException(503, "RFQ extraction is temporarily unavailable.") from exc
 
 
 class HoldingReply(BaseModel):

@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi",
+    "httpx",
     "openai-agents>=0.26.2",
     "pydantic[email]>=2,<3",
     "python-dotenv",
@@ -12,7 +13,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["httpx", "pytest"]
+dev = ["pytest"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
