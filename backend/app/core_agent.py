@@ -78,6 +78,7 @@ class RFQRun:
     cost: CostAgent
     rfq_id: str = field(default_factory=lambda: str(uuid4()))
     rfq_date: date = field(default_factory=date.today)
+    has_attachment: bool = False
     extraction: SalesExtraction | None = None
     draft: DraftQuote | None = None
     calls: dict[AgentName, int] = field(default_factory=dict)
@@ -167,10 +168,17 @@ async def _core_model(model: Model | None) -> AsyncIterator[Model]:
 
 
 async def _model_judgement(run: RFQRun, model: Model | None) -> CoreAgentJudgement:
+    instructions = INSTRUCTIONS
+    if run.has_attachment:
+        instructions += (
+            "\nThe Sales Agent read a drawing or PDF you cannot inspect directly. Treat its extracted fields and "
+            "confidence scores as attachment evidence. Check them against any explicit Customer note or "
+            "Clarification, and leave any unsupported details unconfirmed."
+        )
     async with _core_model(model) as review_model:
         agent = Agent[RFQRun](
             name="Core Agent",
-            instructions=INSTRUCTIONS,
+            instructions=instructions,
             model=review_model,
             model_settings=ModelSettings(parallel_tool_calls=False),
             tools=[extract_rfq, build_draft_quote],
@@ -223,9 +231,10 @@ async def _judgement_checks(
 
 
 async def run_core_agent(
-    rfq: RFQRequest, *, sales_agent: SalesAgent, cost_agent: CostAgent, model: Model | None = None
+    rfq: RFQRequest, *, sales_agent: SalesAgent, cost_agent: CostAgent, model: Model | None = None,
+    rfq_id: str | None = None, rfq_date: date | None = None, has_attachment: bool = False,
 ) -> CoreAgentResult:
-    run = RFQRun(rfq, sales_agent, cost_agent)
+    run = RFQRun(rfq, sales_agent, cost_agent, rfq_id or str(uuid4()), rfq_date or date.today(), has_attachment=has_attachment)
     notices: list[str] = []
     try:
         checks, safe_mode = await _judgement_checks(run, model, notices)
