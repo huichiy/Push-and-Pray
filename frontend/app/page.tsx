@@ -59,7 +59,7 @@ export default function Home() {
             <p className="message">
               <strong>You</strong><br />{message}
             </p>
-            {"status" in reply ? <p>{reply.message}</p> : <QuotationCard quotation={reply} />}
+            {"status" in reply ? <p>{reply.message} <a href={reply.status_path}>Check RFQ status</a></p> : <QuotationCard quotation={reply} />}
           </div>
         ))}
       </section>
