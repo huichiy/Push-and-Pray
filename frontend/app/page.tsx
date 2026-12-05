@@ -2,22 +2,9 @@
 
 import { type FormEvent, useState } from "react";
 import { backendUrl } from "./backend";
+import type { HoldingReply, Quotation } from "./quotation";
 
-type ExtractedField<T> = { value: T | null; confidence: number };
-
-type ExtractedLine = {
-  description: string | null;
-  description_confidence: number;
-  extracted: {
-    material: ExtractedField<string>;
-    thickness_mm: ExtractedField<number>;
-    quantity: ExtractedField<number>;
-    requested_delivery_date: ExtractedField<string>;
-  };
-};
-
-type Extraction = { line_items: ExtractedLine[] };
-type Exchange = { message: string; extraction: Extraction };
+type Exchange = { message: string; reply: Quotation | HoldingReply };
 
 export default function Home() {
   const [message, setMessage] = useState("");
@@ -33,7 +20,7 @@ export default function Home() {
     setError("");
 
     try {
-      const response = await fetch(`${backendUrl}/rfq/extract`, {
+      const response = await fetch(`${backendUrl}/rfq`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -46,13 +33,13 @@ export default function Home() {
         setError(
           response.status === 422
             ? "Check your name, email, and RFQ."
-            : "The Sales Agent could not read your RFQ. Try again.",
+            : "The RFQ could not be sent. Try again.",
         );
         return;
       }
 
-      const extraction: Extraction = await response.json();
-      setExchanges((previous) => [...previous, { message: submittedMessage, extraction }]);
+      const reply: Quotation | HoldingReply = await response.json();
+      setExchanges((previous) => [...previous, { message: submittedMessage, reply }]);
       setMessage("");
     } catch {
       setError("Could not reach the Quotation Agent. Try again.");
@@ -67,12 +54,12 @@ export default function Home() {
       <p>Describe the parts you need, including material, thickness, quantity, and delivery date.</p>
 
       <section aria-label="RFQ conversation" aria-live="polite">
-        {exchanges.map(({ message, extraction }, index) => (
-          <div className="exchange" key={index}>
+        {exchanges.map(({ message, reply }) => (
+          <div className="exchange" key={reply.rfq_id}>
             <p className="message">
               <strong>You</strong><br />{message}
             </p>
-            <ExtractionCard extraction={extraction} />
+            {"status" in reply ? <p>{reply.message}</p> : <QuotationCard quotation={reply} />}
           </div>
         ))}
       </section>
@@ -105,39 +92,21 @@ export default function Home() {
   );
 }
 
-function ExtractionCard({ extraction }: { extraction: Extraction }) {
+function QuotationCard({ quotation }: { quotation: Quotation }) {
   return (
     <article className="quotation">
-      <h2>What the Sales Agent understood</h2>
-      {extraction.line_items.map(({ description, description_confidence, extracted }, index) => (
-        <dl className="extracted-fields" key={index}>
-          <Field label="Part description" field={{ value: description, confidence: description_confidence }} />
-          <Field label="Material" field={extracted.material} />
-          <Field label="Thickness" field={extracted.thickness_mm} unit=" mm" />
-          <Field label="Quantity" field={extracted.quantity} />
-          <Field label="Requested delivery date" field={extracted.requested_delivery_date} />
-        </dl>
-      ))}
+      <h2>{quotation.is_demo ? "Demo Quotation" : "Quotation"}</h2>
+      {quotation.is_demo && <p>Sample prices for a fixture RFQ.</p>}
+      <ul>
+        {quotation.line_items.map((item, index) => (
+          <li key={index}>
+            {item.quantity} × {item.part_name} at {quotation.currency} {item.unit_price} each
+            <br />
+            {quotation.currency} {item.line_total}
+          </li>
+        ))}
+      </ul>
+      <strong>Total {quotation.currency} {quotation.total_price}</strong>
     </article>
-  );
-}
-
-function Field({
-  label,
-  field,
-  unit = "",
-}: {
-  label: string;
-  field: ExtractedField<string | number>;
-  unit?: string;
-}) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>
-        {field.value === null ? "Unconfirmed" : <>{field.value}{unit}</>}
-        <small>{Math.round(field.confidence * 100)}% confidence</small>
-      </dd>
-    </div>
   );
 }
