@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, time
 from pathlib import Path
 from uuid import uuid4
 
@@ -5,8 +6,9 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.contracts import Customer, Quotation, RFQRequest
-from app.fixtures import fixture_draft_quote
+from app.contracts import Customer, Escalation, Quotation, RFQRequest
+from app.fixtures import fixture_draft_quote, fixture_guardrail_draft_quotes
+from app.guardrails import check_guardrails
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
@@ -14,7 +16,7 @@ app = FastAPI(title="Push-and-Pray")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
-    allow_methods=["POST"],
+    allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
 
@@ -35,3 +37,23 @@ def submit_rfq(request: RFQRequest) -> Quotation:
         }
     )
     return Quotation.from_draft_quote(draft_quote, is_demo=True)
+
+
+@app.get("/escalations")
+def list_escalations() -> list[Escalation]:
+    """Build the fixture Escalations for the Reviewer demo."""
+    escalations = []
+    for draft_quote in fixture_guardrail_draft_quotes():
+        results = check_guardrails(draft_quote)
+        failed_rules = [result for result in results if not result.passed]
+        if failed_rules:
+            escalations.append(
+                Escalation(
+                    rfq_id=draft_quote.rfq_id,
+                    draft_quote=draft_quote,
+                    failed_rules=failed_rules,
+                    passed_rules=[result for result in results if result.passed],
+                    created_at=datetime.combine(draft_quote.rfq_date, time.min, tzinfo=UTC),
+                )
+            )
+    return escalations

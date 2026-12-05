@@ -1,9 +1,8 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
+import { backendUrl } from "./backend";
 import type { Quotation } from "./quotation";
-
-const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8000";
 
 type Exchange = { message: string; quotation: Quotation };
 
@@ -21,7 +20,7 @@ export default function Home() {
     setError("");
 
     try {
-      const response = await fetch(`${backendUrl.replace(/\/$/, "")}/rfq`, {
+      const response = await fetch(`${backendUrl}/rfq`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
