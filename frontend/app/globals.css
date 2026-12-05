@@ -92,13 +92,23 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
-.quotation {
+.quotation,
+.escalation {
   border: 1px solid #ccd7d2;
   border-radius: 0.5rem;
   padding: 1rem;
   background: white;
 }
 
+.escalation + .escalation {
+  margin-top: 1rem;
+}
+
+.escalation summary {
+  cursor: pointer;
+}
+
+.failed-rules,
 [role="alert"] {
   color: #9d2121;
 }
