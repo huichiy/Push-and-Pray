@@ -1,0 +1,113 @@
+"use client";
+
+import { type FormEvent, useState } from "react";
+import type { Quotation } from "./quotation";
+
+const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8000";
+
+type Exchange = { message: string; quotation: Quotation };
+
+export default function Home() {
+  const [message, setMessage] = useState("");
+  const [exchanges, setExchanges] = useState<Exchange[]>([]);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+
+  async function sendRfq(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const submittedMessage = message;
+    setSending(true);
+    setError("");
+
+    try {
+      const response = await fetch(`${backendUrl.replace(/\/$/, "")}/rfq`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customer_name: form.get("customer_name"),
+          customer_email: form.get("customer_email"),
+          message: submittedMessage,
+        }),
+      });
+      if (!response.ok) {
+        setError(
+          response.status === 422
+            ? "Check your name, email, and RFQ."
+            : "The RFQ could not be sent. Try again.",
+        );
+        return;
+      }
+
+      const quotation: Quotation = await response.json();
+      setExchanges((previous) => [...previous, { message: submittedMessage, quotation }]);
+      setMessage("");
+    } catch {
+      setError("Could not reach the Quotation Agent. Try again.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <>
+      <h1>Request a Quotation</h1>
+      <p>Describe the parts you need, including material, thickness, quantity, and delivery date.</p>
+
+      <section aria-label="RFQ conversation" aria-live="polite">
+        {exchanges.map(({ message, quotation }) => (
+          <div className="exchange" key={quotation.rfq_id}>
+            <p className="message">
+              <strong>You</strong><br />{message}
+            </p>
+            <QuotationCard quotation={quotation} />
+          </div>
+        ))}
+      </section>
+
+      <form onSubmit={sendRfq}>
+        <div className="contact">
+          <label>
+            Name or company
+            <input name="customer_name" autoComplete="organization" required />
+          </label>
+          <label>
+            Email
+            <input name="customer_email" type="email" autoComplete="email" required />
+          </label>
+        </div>
+        <label>
+          RFQ message
+          <textarea
+            required
+            rows={4}
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            disabled={sending}
+          />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button disabled={sending || !message.trim()}>{sending ? "Sending…" : "Send RFQ"}</button>
+      </form>
+    </>
+  );
+}
+
+function QuotationCard({ quotation }: { quotation: Quotation }) {
+  return (
+    <article className="quotation">
+      <h2>{quotation.is_demo ? "Demo Quotation" : "Quotation"}</h2>
+      {quotation.is_demo && <p>Sample prices for a fixture RFQ.</p>}
+      <ul>
+        {quotation.line_items.map((item, index) => (
+          <li key={index}>
+            {item.quantity} × {item.part_name} at {quotation.currency} {item.unit_price} each
+            <br />
+            {quotation.currency} {item.line_total}
+          </li>
+        ))}
+      </ul>
+      <strong>Total {quotation.currency} {quotation.total_price}</strong>
+    </article>
+  );
+}
