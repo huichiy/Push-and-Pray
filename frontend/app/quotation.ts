@@ -1,0 +1,14 @@
+// Mirrors the backend Quotation. Decimal RM amounts arrive as strings.
+export type Quotation = {
+  rfq_id: string;
+  customer: { name: string; email: string };
+  line_items: {
+    part_name: string;
+    quantity: number;
+    unit_price: string;
+    line_total: string;
+  }[];
+  total_price: string;
+  currency: "RM";
+  is_demo: boolean;
+};

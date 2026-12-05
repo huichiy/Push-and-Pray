@@ -1,0 +1,104 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #1b2623;
+  background: #f6f8f7;
+}
+
+body {
+  margin: 0;
+}
+
+header,
+main {
+  width: min(42rem, calc(100% - 2rem));
+  margin-inline: auto;
+}
+
+header,
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+}
+
+header {
+  justify-content: space-between;
+  padding-block: 1.25rem;
+  border-bottom: 1px solid #ccd7d2;
+}
+
+a {
+  color: #21594b;
+}
+
+main {
+  padding-block: 1.5rem 3rem;
+}
+
+h1,
+h2 {
+  margin-top: 0;
+}
+
+form,
+.contact,
+label {
+  display: grid;
+  gap: 0.75rem;
+}
+
+form {
+  margin-top: 1.5rem;
+}
+
+.contact {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+
+label {
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+input,
+textarea,
+button {
+  font: inherit;
+  border-radius: 0.35rem;
+  padding: 0.65rem;
+}
+
+input,
+textarea {
+  min-width: 0;
+  border: 1px solid #82958d;
+}
+
+button {
+  justify-self: start;
+  border: 0;
+  color: white;
+  background: #21594b;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.quotation {
+  border: 1px solid #ccd7d2;
+  border-radius: 0.5rem;
+  padding: 1rem;
+  background: white;
+}
+
+[role="alert"] {
+  color: #9d2121;
+}
