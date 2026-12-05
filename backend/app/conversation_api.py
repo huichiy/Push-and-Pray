@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Header, HTTPException, Response
-from pydantic import BaseModel, StringConstraints
+from fastapi import APIRouter, Header, HTTPException, Request, Response
+from pydantic import BaseModel, StringConstraints, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from app.contracts import Customer, Escalation, NonBlank, RFQRequest
@@ -19,6 +19,7 @@ from app.conversation import (
     DECLINE, OFF_TOPIC, Conversation, ConversationReply, apply_answer, confirms_suggestions,
     customer_reply, looks_like_rfq, message_intent, missing_fields, unresolved_escalation,
 )
+from app.rfq_upload import read_rfq_upload
 from app.sales_agent import SalesAgent, SalesExtraction, SalesExtractionError
 
 router = APIRouter(prefix="/conversation")
@@ -111,6 +112,35 @@ async def start_conversation(request: ConversationStart) -> ConversationReply:
     extraction = await _extract(request)
     if not looks_like_rfq(request.message, extraction):
         return ConversationReply(status="off_topic", message=OFF_TOPIC)
+    return await _capture_rfq(request, extraction)
+
+
+@router.post("/attachment", response_model=ConversationReply)
+async def start_attachment_conversation(request: Request) -> ConversationReply:
+    upload = await read_rfq_upload(request)
+    note = upload.fields.get("message", "").strip()
+    source = f"Attachment: {upload.filename}"
+    if note:
+        source += f"\nCustomer note: {note}"
+    try:
+        rfq = ConversationStart.model_validate({
+            "customer_name": upload.fields.get("customer_name"),
+            "customer_email": upload.fields.get("customer_email"),
+            "browser_key": upload.fields.get("browser_key"),
+            "message": source,
+        })
+    except ValidationError as exc:
+        raise HTTPException(422, "Check your company name and email.") from exc
+    try:
+        extraction = await SalesAgent().extract_attachment(upload.data, upload.media_type, note)
+    except SalesExtractionError as exc:
+        raise HTTPException(
+            503, "The Sales Agent could not read this attachment. Try another file or type your RFQ.",
+        ) from exc
+    return await _capture_rfq(rfq, extraction)
+
+
+async def _capture_rfq(request: ConversationStart, extraction: SalesExtraction) -> ConversationReply:
     history = await run_in_threadpool(_history, request.browser_key, request.customer_email)
     clarification = missing_fields(extraction, history)
     conversation = Conversation(

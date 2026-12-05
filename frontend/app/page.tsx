@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { backendUrl } from "./backend";
 
 type ExtractedField<T> = { value: T | null; confidence: number };
@@ -24,6 +24,7 @@ type Reply = {
   extraction: Extraction | null;
 };
 type Exchange = { message: string | null; reply: Reply };
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 function statusToken(url: string | null | undefined) {
   return url?.match(/#rfq=([A-Za-z0-9_-]{43})$/)?.[1];
@@ -46,6 +47,8 @@ export default function Home() {
   const [company, setCompany] = useState("");
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
+  const [attachment, setAttachment] = useState<File | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const [sending, setSending] = useState(false);
   const [loadingStatus, setLoadingStatus] = useState(false);
@@ -75,6 +78,8 @@ export default function Home() {
         if (!current.signal.aborted) {
           setExchanges([{ message: null, reply }]);
           setMessage("");
+          setAttachment(null);
+          if (fileInput.current) fileInput.current.value = "";
         }
       } catch {
         if (!current.signal.aborted) setError("This RFQ status link could not be opened.");
@@ -103,21 +108,33 @@ export default function Home() {
   async function sendRfq(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const submittedMessage = message;
-    const path = activeToken ? `/conversation/${activeToken}/clarify` : "/conversation";
+    const upload = activeToken ? null : attachment;
+    const path = activeToken ? `/conversation/${activeToken}/clarify` : upload ? "/conversation/attachment" : "/conversation";
+    const contact = { customer_name: company, customer_email: email, browser_key: browserKey() };
+    let body: FormData | string;
+    if (upload) {
+      body = new FormData();
+      body.set("customer_name", company);
+      body.set("customer_email", email);
+      if (contact.browser_key) body.set("browser_key", contact.browser_key);
+      body.set("message", submittedMessage);
+      body.set("attachment", upload);
+    } else {
+      body = JSON.stringify(activeToken ? { message: submittedMessage } : { ...contact, message: submittedMessage });
+    }
     setSending(true);
     setError("");
 
     try {
       const response = await fetch(`${backendUrl}${path}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(activeToken ? { message: submittedMessage } : {
-          customer_name: company, customer_email: email, message: submittedMessage, browser_key: browserKey(),
-        }),
+        headers: upload ? undefined : { "Content-Type": "application/json" },
+        body,
       });
       if (!response.ok) {
+        const attachmentError = upload ? (await response.json().catch(() => null))?.detail : null;
         setError(
-          response.status === 422
+          typeof attachmentError === "string" ? attachmentError : response.status === 422
             ? (activeToken ? "Enter your reply to the Clarification." : "Check your company name, email, and RFQ.")
             : "The Sales Agent could not read your RFQ. Try again.",
         );
@@ -125,9 +142,12 @@ export default function Home() {
       }
 
       const reply: Reply = await response.json();
-      setExchanges((previous) => [...previous, { message: submittedMessage, reply }]);
+      const display = upload ? [`Attachment: ${upload.name}`, submittedMessage.trim()].filter(Boolean).join("\n") : submittedMessage;
+      setExchanges((previous) => [...previous, { message: display, reply }]);
       window.history.replaceState(null, "", reply.status_url ?? (window.location.pathname + window.location.search));
       setMessage("");
+      setAttachment(null);
+      if (fileInput.current) fileInput.current.value = "";
     } catch {
       setError("Could not reach the Quotation Agent. Try again.");
     } finally {
@@ -138,7 +158,7 @@ export default function Home() {
   return (
     <>
       <h1>Request a Quotation</h1>
-      <p>Welcome. Please share your company name and email, then describe the part you need.</p>
+      <p>Welcome. Share your company name and email, then describe the part you need or upload a drawing.</p>
 
       <section aria-label="RFQ conversation" aria-live="polite">
         {loadingStatus && <p>Loading your RFQ…</p>}
@@ -164,17 +184,39 @@ export default function Home() {
           </label>
         </div>}
         <label>
-          {activeToken ? "Your Clarification reply" : "RFQ message"}
+          {activeToken ? "Your Clarification reply" : attachment ? "RFQ note (optional)" : "RFQ message"}
           <textarea
-            required
+            required={Boolean(activeToken) || !attachment}
             rows={4}
             value={message}
             onChange={(event) => setMessage(event.target.value)}
             disabled={sending || loadingStatus}
           />
         </label>
+        {!activeToken && <label>
+          Drawing photo or PDF
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+            aria-describedby="attachment-formats"
+            disabled={sending || loadingStatus}
+            onChange={(event) => {
+              const selected = event.currentTarget.files?.[0] ?? null;
+              if (selected && (selected.size === 0 || selected.size > MAX_ATTACHMENT_BYTES)) {
+                event.currentTarget.value = "";
+                setAttachment(null);
+                setError(selected.size === 0 ? "Choose a file that isn’t empty." : "Choose a file no larger than 10 MB.");
+                return;
+              }
+              setAttachment(selected);
+              setError("");
+            }}
+          />
+          <small id="attachment-formats">JPEG, PNG, WebP, or PDF, up to 10 MB.</small>
+        </label>}
         {error && <p role="alert">{error}</p>}
-        <button disabled={sending || loadingStatus || !message.trim()}>
+        <button disabled={sending || loadingStatus || (!message.trim() && !attachment)}>
           {sending ? "Sending…" : activeToken ? "Send reply" : "Send RFQ"}
         </button>
       </form>

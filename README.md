@@ -36,6 +36,12 @@ Omit a required field to try a Clarification. Save the status link and leave the
 
 Conversations persist in `backend/.conversation/rfqs.sqlite3` by default. Set `CONVERSATION_DB_PATH` to a persistent, writable location when deploying. An incomplete answer to the single Clarification goes to the private Escalation queue. Set `REVIEWER_ACCESS_TOKEN` and use it as a bearer token with `GET /conversation/review/escalations` to retrieve those records. The unauthenticated `/escalations` demo continues serving synthetic examples.
 
+## Drawing photo and PDF RFQs (issue #13)
+
+Attach one JPEG, PNG, WebP, or PDF up to 10 MB in the chat. The RFQ note is optional and can supply details such as quantity or delivery date. The Sales Agent reads the same five fields as a text RFQ. An unreadable field triggers a Clarification while the other readable details are kept.
+
+Attachment extraction requires `OPENAI_API_KEY` and defaults to `gpt-5.4-mini`. If you set `SALES_AGENT_MODEL`, choose a model that supports image and PDF input with Structured Outputs. The conversation database keeps the filename, optional note, and extracted fields. The uploaded file is used during extraction.
+
 ## Mock ERP and Cost Agent (task #5)
 
 The internal entry point is `app.cost_agent.cost_rfq(CostRequest) -> DraftQuote`.
