@@ -1,9 +1,13 @@
 """Run the labelled Evaluation Set against the same HTTP routes used by Customers."""
 
+from __future__ import annotations
+
 import asyncio
 import os
+import secrets
 import sqlite3
 from contextlib import closing, contextmanager
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
@@ -50,6 +54,49 @@ class Observation(BaseModel):
     actual: Outcome
     rfq_id: str | None = None
     quotation: Quotation | None = None
+
+
+class Feedback(BaseModel):
+    case_id: str
+    action: Literal["approve", "edit", "reject"]
+    adjustment: Decimal | None = None
+    note: str = ""
+
+
+def load_feedback() -> list[Feedback]:
+    return TypeAdapter(list[Feedback]).validate_json((DATA / "feedback.json").read_bytes())
+
+
+def load_unseen() -> list[EvaluationCase]:
+    return TypeAdapter(list[EvaluationCase]).validate_json((DATA / "unseen.json").read_bytes())
+
+
+async def apply_feedback(request: Request, store: ReviewStore, staged: ReviewStore, previous: RoundResult) -> None:
+    sources = {row.id: row.rfq_id for row in previous.rows if row.actual.outcome == "Escalation"}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=request.app), base_url="http://evaluation") as client:
+        for feedback in load_feedback():
+            rfq_id = sources.get(feedback.case_id)
+            if not rfq_id:
+                raise HTTPException(409, f"Round 1 has no Escalation for {feedback.case_id}.")
+            source = store.get(rfq_id)
+            if source["decision"] is not None:
+                raise HTTPException(409, f"A Reviewer has already decided {feedback.case_id}.")
+            with staged.connect() as db:
+                db.execute("INSERT INTO reviews VALUES (?, ?, ?, ?, ?)", tuple(source))
+            payload = {"action": feedback.action, "reviewer": "Evaluation Reviewer", "note": feedback.note}
+            if feedback.action == "edit":
+                draft = Escalation.model_validate_json(source["escalation"]).draft_quote
+                if feedback.adjustment is None or any(not line.unit_price for line in draft.line_items):
+                    raise HTTPException(422, f"Cannot price the scripted edit for {feedback.case_id}.")
+                payload["unit_prices"] = [str((line.unit_price * (1 + feedback.adjustment)).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP)) for line in draft.line_items]
+            response = await client.post(f"/escalations/{rfq_id}/decision", json=payload)
+            if not response.is_success:
+                raise HTTPException(409, f"Could not apply scripted feedback for {feedback.case_id}.")
+    # Keep ids stable when stored proposals are published alongside these new Learned Rules.
+    with staged.connect() as db:
+        db.execute("UPDATE learned_rules SET id = id + ?", (secrets.randbits(50),))
+        db.execute("UPDATE trust_thresholds SET id = id + ?", (secrets.randbits(50),))
 
 
 async def follow_script(client: httpx.AsyncClient, case: EvaluationCase, store: ReviewStore) -> Observation:
@@ -204,7 +251,8 @@ def reset() -> dict[str, str]:
             schema = "chat"
         db.execute("BEGIN IMMEDIATE")
         create_results_table(db)
-        for table in ("evaluation_results", "learned_rules", "customer_price_picks", "price_choices", "reviews"):
+        for table in ("evaluation_results", "learned_rules", "trust_thresholds", "trust_approvals",
+                      "customer_price_picks", "price_choices", "reviews"):
             db.execute(f"DELETE FROM {table}")
         if db.execute(f"SELECT 1 FROM {schema}.sqlite_master WHERE type='table' AND name='conversations'").fetchone():
             db.execute(f"DELETE FROM {schema}.conversations")
@@ -215,6 +263,10 @@ async def evaluate_round(n: int, request: Request, store: ReviewStore, mode: str
     from app.evaluation_replay import evaluation_session
 
     cases = load_cases()
+    if n == 2:
+        cases = cases + load_unseen()
+    if len({case.id for case in cases}) != len(cases):
+        raise HTTPException(422, "Duplicate case ID in the Evaluation Set.")
     slots = asyncio.Semaphore(4)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=request.app), base_url="http://evaluation") as client:
         async def evaluate(case: EvaluationCase):
@@ -251,7 +303,21 @@ def publish_round(store: ReviewStore, staged: ReviewStore, report: RoundResult) 
             db.execute("ATTACH DATABASE ? AS chat", (str(conversation_path),))
             chat_schema = "chat"
         db.execute("BEGIN IMMEDIATE")
-        db.execute("INSERT INTO main.reviews SELECT * FROM staged.reviews")
+        # Only scripted feedback carries a decision. Abort if a concurrent human
+        # decision would be overwritten. All changes share this transaction.
+        for row in db.execute("SELECT * FROM staged.reviews WHERE decision IS NOT NULL"):
+            updated = db.execute("""UPDATE main.reviews SET decision=?, quotation=?, escalation=?
+                                WHERE rfq_id=? AND decision IS NULL""",
+                                (row["decision"], row["quotation"], row["escalation"], row["rfq_id"]))
+            if updated.rowcount != 1:
+                raise HTTPException(409, "A source Escalation changed while applying scripted feedback.")
+        db.execute("INSERT INTO main.reviews SELECT * FROM staged.reviews WHERE decision IS NULL")
+        try:
+            db.execute("INSERT INTO main.learned_rules SELECT * FROM staged.learned_rules")
+            db.execute("INSERT INTO main.trust_thresholds SELECT * FROM staged.trust_thresholds")
+            db.execute("INSERT INTO main.trust_approvals SELECT * FROM staged.trust_approvals")
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(409, "The app already contains learning for the scripted feedback scope.") from exc
         db.execute("INSERT INTO main.price_choices SELECT * FROM staged.price_choices")
         db.execute("""INSERT INTO main.customer_price_picks (token, email, action)
                       SELECT token, email, action FROM staged.customer_price_picks ORDER BY id""")
@@ -261,7 +327,7 @@ def publish_round(store: ReviewStore, staged: ReviewStore, report: RoundResult) 
 
 @router.post("/rounds/{n}/run")
 async def run_round(n: int, request: Request) -> RoundResult:
-    if n != 1:
+    if n not in (1, 2):
         raise HTTPException(404, "This Evaluation round is unavailable.")
     mode = os.getenv("EVAL_MODE") or "replay"
     if mode not in {"replay", "live"}:
@@ -271,17 +337,22 @@ async def run_round(n: int, request: Request) -> RoundResult:
         with store.connect() as db:
             create_results_table(db)
             saved = db.execute("SELECT report FROM evaluation_results WHERE round = ?", (n,)).fetchone()
+            previous = db.execute("SELECT report FROM evaluation_results WHERE round = 1").fetchone()
         if saved:
             report = RoundResult.model_validate_json(saved["report"])
             if report.mode != mode:
                 raise HTTPException(409, f"Round {n} already completed in {report.mode} mode. Reset to start a new run.")
             return report
+        if n == 2 and previous is None:
+            raise HTTPException(409, "Run Round 1 before Round 2.")
         with TemporaryDirectory(prefix="quotation-evaluation-") as directory:
             staged = ReviewStore(Path(directory) / "evaluation.sqlite3")
             token = evaluation_store.set(staged)
             try:
                 with conversation_store():
                     pass  # Some subsets only exercise the direct RFQ route.
+                if n == 2:
+                    await apply_feedback(request, store, staged, RoundResult.model_validate_json(previous["report"]))
                 report = await evaluate_round(n, request, staged, mode)
             finally:
                 evaluation_store.reset(token)

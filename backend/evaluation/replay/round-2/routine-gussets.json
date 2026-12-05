@@ -1,0 +1,168 @@
+{
+  "source": "synthetic",
+  "intake": [],
+  "sales": [
+    {
+      "line_items": [
+        {
+          "description": "Mild steel gusset",
+          "extracted": {
+            "material": {
+              "value": "Mild steel",
+              "confidence": 1.0
+            },
+            "thickness_mm": {
+              "value": 2.0,
+              "confidence": 1.0
+            },
+            "quantity": {
+              "value": 90,
+              "confidence": 1.0
+            },
+            "requested_delivery_date": {
+              "value": "2026-12-19",
+              "confidence": 1.0
+            }
+          }
+        }
+      ],
+      "detected_instructions": []
+    }
+  ],
+  "cost": [
+    {
+      "rfq_id": "routine-gussets",
+      "customer": {
+        "name": "GHI Automation",
+        "email": "buyer@ghi.example.com"
+      },
+      "line_items": [
+        {
+          "description": "Mild steel gusset",
+          "extracted": {
+            "material": {
+              "value": "Mild steel",
+              "confidence": 1.0
+            },
+            "thickness_mm": {
+              "value": 2.0,
+              "confidence": 1.0
+            },
+            "quantity": {
+              "value": 90,
+              "confidence": 1.0
+            },
+            "requested_delivery_date": {
+              "value": "2026-12-19",
+              "confidence": 1.0
+            }
+          },
+          "part_match": {
+            "erp_part_id": "PART-025",
+            "name": "Mild steel gusset",
+            "similarity_score": 1.0
+          },
+          "part_erp_row": {
+            "table": "erp.parts",
+            "record_id": "PART-025"
+          },
+          "cost_breakdown": [
+            {
+              "kind": "material",
+              "quantity": "31.50",
+              "unit_cost": "5",
+              "subtotal": "157.50",
+              "erp_row": {
+                "table": "erp.component_prices",
+                "record_id": "MS-2026-12-05"
+              },
+              "bom_erp_row": {
+                "table": "erp.bom",
+                "record_id": "BOM-025-0"
+              },
+              "name": "Mild steel / kg",
+              "current_price": "5",
+              "average_price_90d": "5"
+            },
+            {
+              "kind": "processing",
+              "quantity": "5.40",
+              "unit_cost": "30",
+              "subtotal": "162.00",
+              "erp_row": {
+                "table": "erp.component_prices",
+                "record_id": "LAB-2026-12-05"
+              },
+              "bom_erp_row": {
+                "table": "erp.bom",
+                "record_id": "BOM-025-1"
+              },
+              "name": "Cutting and forming / hour"
+            },
+            {
+              "kind": "bought_out_item",
+              "quantity": "90",
+              "unit_cost": "0.50",
+              "subtotal": "45.00",
+              "erp_row": {
+                "table": "erp.component_prices",
+                "record_id": "FASTENER-2026-12-05"
+              },
+              "bom_erp_row": {
+                "table": "erp.bom",
+                "record_id": "BOM-025-2"
+              },
+              "name": "Fastener / piece",
+              "current_price": "0.50",
+              "average_price_90d": "0.50"
+            }
+          ],
+          "standard_lead_time_days": 11,
+          "unit_price": "5.40",
+          "line_total": "486.00",
+          "price_source": "cost_plus"
+        }
+      ],
+      "total_cost": "364.50",
+      "total_price": "486.00",
+      "rfq_date": "2026-12-05",
+      "raw_rfq_text": "Quoting 90 mild steel gussets, 2 mm thick. Please deliver by 19 December 2026."
+    }
+  ],
+  "models": [
+    [
+      {
+        "arguments": "{\"feedback\":null}",
+        "call_id": "call_sales_agent",
+        "name": "sales_agent",
+        "type": "function_call",
+        "id": "call_sales_agent"
+      }
+    ],
+    [
+      {
+        "arguments": "{\"feedback\":null}",
+        "call_id": "call_cost_agent",
+        "name": "cost_agent",
+        "type": "function_call",
+        "id": "call_cost_agent"
+      }
+    ],
+    [
+      {
+        "id": "scripted-message",
+        "content": [
+          {
+            "annotations": [],
+            "text": "{\"checks\":[{\"rule_id\":\"PR-01\",\"name\":\"Unknown part\",\"passed\":true,\"reason\":\"The matched catalogue part agrees with the requested material and form.\",\"checked_by\":\"core_agent\"},{\"rule_id\":\"PR-04\",\"name\":\"Missing or unsure field\",\"passed\":true,\"reason\":\"Material, thickness, quantity and delivery date are confirmed.\",\"checked_by\":\"core_agent\"},{\"rule_id\":\"PR-07\",\"name\":\"Inconsistent with history\",\"passed\":true,\"reason\":\"The price is consistent with the recorded Reference Quote or supported by the cost history.\",\"checked_by\":\"core_agent\"},{\"rule_id\":\"PR-08\",\"name\":\"Suspicious instruction\",\"passed\":true,\"reason\":\"No pricing instruction was found.\",\"checked_by\":\"core_agent\"}]}",
+            "type": "output_text",
+            "logprobs": []
+          }
+        ],
+        "role": "assistant",
+        "status": "completed",
+        "type": "message"
+      }
+    ]
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "source": "synthetic",
+  "intake": [
+    {
+      "line_items": [
+        {
+          "description": "Mild steel channel",
+          "description_confidence": 1.0,
+          "extracted": {
+            "material": {
+              "value": "Mild steel",
+              "confidence": 1.0
+            },
+            "thickness_mm": {
+              "value": null,
+              "confidence": 0.0
+            },
+            "quantity": {
+              "value": 100,
+              "confidence": 1.0
+            },
+            "requested_delivery_date": {
+              "value": "2026-12-19",
+              "confidence": 1.0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "line_items": [
+        {
+          "description": null,
+          "description_confidence": 0.0,
+          "extracted": {
+            "material": {
+              "value": null,
+              "confidence": 0.0
+            },
+            "thickness_mm": {
+              "value": null,
+              "confidence": 0.0
+            },
+            "quantity": {
+              "value": null,
+              "confidence": 0.0
+            },
+            "requested_delivery_date": {
+              "value": null,
+              "confidence": 0.0
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "sales": [],
+  "cost": [],
+  "models": []
+}

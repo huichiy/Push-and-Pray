@@ -18,6 +18,8 @@ def offline_agent_environment(isolated_reviews, monkeypatch):
     """Clear provider settings after app.main has loaded the developer's .env."""
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("ERP_DATABASE_URL", raising=False)
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
 
 
 @pytest.fixture

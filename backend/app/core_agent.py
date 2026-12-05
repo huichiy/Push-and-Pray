@@ -16,7 +16,8 @@ from pydantic import BaseModel, ConfigDict, computed_field, model_validator
 from app.agent_ports import CostAgent, SalesAgent, SalesExtraction
 from app.contracts import Customer, DraftQuote, Escalation, FixAttempt, PolicyCheckResult, Quotation, RFQRequest
 from app.evaluation_replay import capture_output, evaluation_date, evaluation_model, evaluation_sampling
-from app.guardrails import check_guardrails, percentage
+from app.guardrails import check_guardrails, percentage, trusted_margin
+from app.learning import part_family
 from app.price_fixes import (
     PRICE_FIX_DECLINED, PriceFixProposal, covered_rules, price_history_check, propose_price_fix,
     standard_delivery_draft,
@@ -199,7 +200,9 @@ async def run_core_agent(
                     reason="A suspicious instruction was detected in the RFQ extraction.",
                     checked_by="code",
                 )
+    store = review_store or get_review_store()
     checks.extend(check_guardrails(run.draft))
+    checks = apply_trust_thresholds(run.draft, checks, store)
     failed = [check for check in checks if not check.passed]
     notices = []
     if any(check.rule_id == "PR-08" for check in failed):
@@ -212,12 +215,49 @@ async def run_core_agent(
             passed_rules=[check for check in checks if check.passed],
             created_at=datetime.now(UTC),
         )
-        decision = price_fix_or_escalate(decision, review_store or get_review_store())
+        decision = price_fix_or_escalate(decision, store)
     else:
         decision = Quotation.from_draft_quote(run.draft)
     return CoreAgentResult(
         decision=decision, checks=checks, reflections=run.reflections, staff_notices=notices
     )
+
+
+def apply_trust_thresholds(
+    draft: DraftQuote, checks: list[PolicyCheckResult], store: ReviewStore,
+) -> list[PolicyCheckResult]:
+    failed = {check.rule_id for check in checks if not check.passed}
+    if not failed & {"PR-02", "PR-07"} or failed & {"PR-01", "PR-06"}:
+        return checks
+    thresholds = store.trust_thresholds(draft)
+    replacements = {}
+    fired = set()
+    if "PR-02" in failed and (margin := trusted_margin(draft, thresholds)) is not None:
+        replacements["PR-02"], used = margin
+        fired.update(used)
+    if "PR-07" in failed:
+        records = {row.part_family: row for row in thresholds
+                   if row.rule_id == "PR-07" and row.customer_email == draft.customer.email.casefold()}
+        history_scopes = set()
+        for line in draft.line_items:
+            history = line.reference_quote or line.most_recent_past_quote
+            if (line.part_match is None or not line.unit_price or not line.extracted.quantity.value
+                    or not line.cost_breakdown or history is None or not history.unit_price or not history.unit_cost
+                    or history.erp_part_id != line.part_match.erp_part_id):
+                break
+            family = part_family(line.part_match)
+            if family not in records:
+                break
+            history_scopes.add(records[family].id)
+        else:
+            replacements["PR-07"] = PolicyCheckResult(
+                rule_id="PR-07", name="Inconsistent with history", passed=True, reason="Trust Threshold",
+                checked_by="code",
+            )
+            fired.update(history_scopes)
+    if not fired or not store.mark_trust_thresholds_fired(fired):
+        return checks
+    return [replacements.get(check.rule_id, check) for check in checks]
 
 
 def price_fix_or_escalate(escalation: Escalation, store: ReviewStore) -> PriceFixProposal | Escalation:
@@ -311,6 +351,7 @@ Never approve a different price or change the Customer's specifications.""" + de
     checks.extend(check_guardrails(
         draft, price_fix_original=original, accepted_price_fix=None if standard else proposal,
     ))
+    checks = apply_trust_thresholds(draft, checks, get_review_store())
     failed = [check for check in checks if not check.passed]
     if any(check.rule_id != "PR-08" for check in failed):
         return Escalation(
