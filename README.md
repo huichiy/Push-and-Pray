@@ -9,7 +9,7 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/), Node.js 2
 - **Backend** at `http://localhost:8000`. From `backend/`, run `uv run uvicorn app.main:app --reload`.
 - **Frontend** at `http://localhost:3000`. Run `pnpm install` once in `frontend/`, then run `pnpm dev` there.
 
-The chat shows the Sales Agent's extracted fields and confidence scores. `/review` lists fixture Escalations from the four Guardrails. `/evaluation` is a placeholder.
+The chat shows the Sales Agent's extracted fields and confidence scores and can ask a Clarification. With the Core Agent configured, it also returns a Quotation, an optional revised-price choice, or a Holding Reply with a status link.
 
 ## Local settings
 
@@ -26,15 +26,27 @@ The shared Pydantic contracts are in `backend/app/contracts.py`. The Guardrail s
 
 ## Text RFQ extraction (issue #4)
 
-The chat calls `POST /rfq/extract` to display part description, material, thickness, quantity, and requested delivery date. Missing or ambiguous fields show as unconfirmed. The Sales Agent uses the existing Draft Quote field types and exposes description confidence alongside them.
+The Sales Agent extracts part description, material, thickness, quantity, and requested delivery date. Missing or ambiguous fields show as unconfirmed. The chat uses the conversation API. `POST /rfq/extract` remains available for extraction alone.
 
 Set `OPENAI_API_KEY` for model-based extraction. You can set `SALES_AGENT_MODEL` to another model that supports Structured Outputs. Without a key, the local demo reads explicit specifications for a single familiar part. Try “Please quote 100 SS304 mounting brackets, 2 mm thick, by 19 December 2026.”
+
+## RFQ conversation (issue #9)
+
+Omit a required field to try a Clarification. Save the status link and leave the page to park the RFQ. Open the link to answer the same question. The chat suggests previously captured values for the same part only when the browser and Customer email both match. Fields below 75% confidence are treated as unconfirmed for the Clarification.
+
+Conversations persist in `backend/.conversation/rfqs.sqlite3` by default. Set `CONVERSATION_DB_PATH` to a persistent, writable location when deploying. An incomplete Clarification or an Escalation from the Core Agent opens the same Reviewer workflow and returns a Customer status link. The bearer-protected `GET /conversation/review/escalations` also serves Escalations captured by the conversation API when `REVIEWER_ACCESS_TOKEN` is configured.
+
+## Drawing photo and PDF RFQs (issue #13)
+
+Attach one JPEG, PNG, WebP, or PDF up to 10 MB in the chat. The RFQ note is optional and can supply details such as quantity or delivery date. The Sales Agent reads the same five fields as a text RFQ. An unreadable field triggers a Clarification while the other readable details are kept.
+
+Attachment extraction requires `OPENAI_API_KEY` and defaults to `gpt-5.4-mini`. If you set `SALES_AGENT_MODEL`, choose a model that supports image and PDF input with Structured Outputs. The conversation database keeps the filename, optional note, and extracted fields. The uploaded file is used during extraction.
 
 ## Mock ERP and Cost Agent (task #5)
 
 The internal entry point is `app.cost_agent.cost_rfq(CostRequest) -> DraftQuote`.
 The Core Agent supplies extracted fields and then checks the returned Draft Quote.
-This does not send a Quotation; `/rfq` remains the existing demo until the Core Agent flow is integrated.
+The Core Agent reviews the Draft Quote before it becomes a Quotation.
 
 Use a dedicated PostgreSQL database with pgvector available. For a disposable local database:
 
@@ -77,8 +89,8 @@ The tests verify SQL pricing, Customer isolation, seed idempotence, and write re
 
 ## Customer price Fix Attempts (issue #8)
 
-When PR-02 or PR-03 fails without another blocking rule, `/rfq` offers a revised price
-with Accept and Decline controls in the chat. Each unit price moves toward 25% margin,
+When PR-02 or PR-03 fails without another blocking rule, the chat offers a revised price
+with Accept and Decline controls. Each unit price moves toward 25% margin,
 capped at 115% of its Reference Quote price (or first Draft Quote price), rounded down
 to cents at the cap. A fix that cannot restore 15% margin escalates with its attempted fix.
 
@@ -90,6 +102,10 @@ For PR-07, percentage price change must match recorded percentage unit-cost chan
 two percentage points; missing historical cost evidence requires review. Decline records
 the Customer's reason in the Escalation and returns its status link. Model failures leave
 the offer unanswered so the Customer can retry. Duplicate decisions return HTTP 409.
+
+For a returning Customer (#22), the chat matches their email without regard to case and
+offers their last choice first: accepting the revised price or asking for team review.
+The Customer confirms a choice for each RFQ. Preferences affect the order of the options only.
 
 Run `python -m pytest tests/test_price_fixes.py` in the backend environment for the scripted
 repeat-bracket demo, cap checks, acceptance/decline flow, and safety regression checks.
@@ -114,6 +130,5 @@ costs, Policy Rules, or Reviewer notes. Refresh the status page after a decision
 
 This remains a local demo: staff routes have no authentication and Reviewer names are self-reported.
 Use a private staff deployment/authentication layer before exposing `/escalations` publicly.
-The PR-04 confidence threshold is still TBD in the policy specification, so the report shows each
-confidence and highlights missing values without inventing a threshold. The real Sales Agent remains
-dependent on issue #4; the Core Agent's scripted-model tests cover the complete review flow meanwhile.
+The report shows each confidence score and highlights missing values. The chat uses its own
+Clarification threshold before submitting a complete RFQ to the Core Agent.

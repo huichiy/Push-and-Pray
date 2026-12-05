@@ -9,9 +9,13 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, TypeAdapter, model_validator
 
 from app.contracts import Escalation, NonBlank, Quotation
+from app.price_fixes import PRICE_FIX_DECLINED, PriceFixProposal
+from app.rfq_responses import PriceChoice, PriceChoiceAction
+
+PRICE_CHOICE_RESULT = TypeAdapter(Quotation | Escalation)
 
 
 class ReviewDecision(BaseModel):
@@ -31,20 +35,59 @@ class ReviewStore:
     def __init__(self, path: str | Path):
         self.path = str(path)
         with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute("""CREATE TABLE IF NOT EXISTS reviews (
                 rfq_id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL,
                 escalation TEXT NOT NULL, decision TEXT, quotation TEXT)""")
             db.execute("""CREATE TABLE IF NOT EXISTS price_choices (
                 token TEXT PRIMARY KEY, proposal TEXT NOT NULL, decision TEXT)""")
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'customer_price_picks'").fetchone() is None:
+                db.execute("""CREATE TABLE customer_price_picks (
+                    id INTEGER PRIMARY KEY, token TEXT NOT NULL UNIQUE, email TEXT NOT NULL,
+                    action TEXT NOT NULL CHECK (action IN ('accept', 'decline')))""")
+                db.execute("CREATE INDEX customer_price_picks_email ON customer_price_picks (email)")
+                # Older rows only have offer order, so use it for their initial history.
+                for row in db.execute("SELECT token, decision FROM price_choices WHERE decision IS NOT NULL ORDER BY rowid"):
+                    decision = PRICE_CHOICE_RESULT.validate_json(row["decision"])
+                    declined = isinstance(decision, Escalation) and any(
+                        attempt.outcome == PRICE_FIX_DECLINED for attempt in decision.fix_attempts
+                    )
+                    self._record_price_pick(db, row["token"], decision, "decline" if declined else "accept")
 
-    def register_price_choice(self, proposal) -> str:
-        token = secrets.token_urlsafe(32)
+    @staticmethod
+    def _record_price_pick(
+        db: sqlite3.Connection, token: str, decision: Quotation | Escalation, action: PriceChoiceAction,
+    ) -> None:
+        customer = decision.draft_quote.customer if isinstance(decision, Escalation) else decision.customer
+        db.execute(
+            "INSERT INTO customer_price_picks (token, email, action) VALUES (?, ?, ?)",
+            (token, customer.email.casefold(), action),
+        )
+
+    def price_choice_reply(self, proposal: PriceFixProposal, token: str) -> PriceChoice:
+        quotation = Quotation.from_draft_quote(proposal.candidate)
         with self.connect() as db:
-            db.execute("INSERT INTO price_choices VALUES (?, ?, NULL)", (token, proposal.model_dump_json()))
+            previous = db.execute(
+                "SELECT action FROM customer_price_picks WHERE email = ? AND token != ? ORDER BY id DESC LIMIT 1",
+                (quotation.customer.email.casefold(), token),
+            ).fetchone()
+        preferred_action = previous["action"] if previous is not None else None
+        return PriceChoice.for_quotation(quotation, token, preferred_action)
+
+    def register_price_choice(self, proposal: PriceFixProposal, *, token: str | None = None) -> str:
+        token = token or secrets.token_urlsafe(32)
+        with self.connect() as db:
+            db.execute("INSERT OR IGNORE INTO price_choices VALUES (?, ?, NULL)", (token, proposal.model_dump_json()))
         return token
 
-    def price_choice(self, token: str):
-        from app.price_fixes import PriceFixProposal
+    def price_choice_result(self, token: str) -> Quotation | Escalation | None:
+        with self.connect() as db:
+            row = db.execute("SELECT decision FROM price_choices WHERE token = ?", (token,)).fetchone()
+        if row is None:
+            raise KeyError(token)
+        return PRICE_CHOICE_RESULT.validate_json(row["decision"]) if row["decision"] is not None else None
+
+    def price_choice(self, token: str) -> PriceFixProposal:
         with self.connect() as db:
             row = db.execute("SELECT * FROM price_choices WHERE token = ?", (token,)).fetchone()
         if row is None:
@@ -53,7 +96,9 @@ class ReviewStore:
             raise FileExistsError("This price choice has already been decided")
         return PriceFixProposal.model_validate_json(row["proposal"])
 
-    def finish_price_choice(self, token: str, decision: Quotation | Escalation) -> str | None:
+    def finish_price_choice(
+        self, token: str, decision: Quotation | Escalation, *, action: PriceChoiceAction,
+    ) -> str | None:
         """Commit the choice and any Escalation together, even across server workers."""
         status_token = None
         with self.connect() as db:
@@ -62,6 +107,7 @@ class ReviewStore:
                                  (decision.model_dump_json(), token))
             if updated.rowcount != 1:
                 raise FileExistsError("This price choice has already been decided")
+            self._record_price_pick(db, token, decision, action)
             if isinstance(decision, Escalation):
                 status_token = secrets.token_urlsafe(32)
                 db.execute("INSERT INTO reviews VALUES (?, ?, ?, NULL, NULL)",

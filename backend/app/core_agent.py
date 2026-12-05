@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, computed_field, model_validator
 from app.agent_ports import CostAgent, SalesAgent, SalesExtraction
 from app.contracts import Customer, DraftQuote, Escalation, FixAttempt, PolicyCheckResult, Quotation, RFQRequest
 from app.guardrails import check_guardrails
-from app.price_fixes import PriceFixProposal, price_history_check, propose_price_fix, valid_price_fix
+from app.price_fixes import PRICE_FIX_DECLINED, PriceFixProposal, price_history_check, propose_price_fix, valid_price_fix
 
 
 class JudgementCheck(PolicyCheckResult):
@@ -142,12 +142,20 @@ the normally priced Draft Quote. Staff receive a notice separately."""
 
 
 async def run_core_agent(
-    rfq: RFQRequest, *, sales_agent: SalesAgent, cost_agent: CostAgent, model: Model | None = None
+    rfq: RFQRequest, *, sales_agent: SalesAgent, cost_agent: CostAgent, model: Model | None = None,
+    rfq_id: str | None = None, rfq_date: date | None = None, has_attachment: bool = False,
 ) -> CoreAgentResult:
-    run = RFQRun(rfq, sales_agent, cost_agent)
+    run = RFQRun(rfq, sales_agent, cost_agent, rfq_id or str(uuid4()), rfq_date or date.today())
+    instructions = INSTRUCTIONS
+    if has_attachment:
+        instructions += (
+            "\nThe Sales Agent read a drawing or PDF you cannot inspect directly. Treat its extracted fields and "
+            "confidence scores as attachment evidence. Check them against any explicit Customer note or "
+            "Clarification, and leave any unsupported details unconfirmed."
+        )
     agent = Agent[RFQRun](
         name="Core Agent",
-        instructions=INSTRUCTIONS,
+        instructions=instructions,
         model=model or os.getenv("CORE_AGENT_MODEL", "gpt-4.1-mini"),
         model_settings=ModelSettings(parallel_tool_calls=False),
         tools=[extract_rfq, build_draft_quote],
@@ -216,7 +224,7 @@ async def resolve_price_fix(proposal: PriceFixProposal, *, accept: bool, model: 
     """Rejudge the saved candidate without re-extraction, re-costing, or a second fix round."""
     if not accept:
         escalation = proposal.original.model_copy(deep=True)
-        escalation.fix_attempts.append(FixAttempt(description="Offered capped re-price", outcome="Customer declined the revised price."))
+        escalation.fix_attempts.append(FixAttempt(description="Offered capped re-price", outcome=PRICE_FIX_DECLINED))
         return escalation
     draft = proposal.candidate
     if not valid_price_fix(proposal.original.draft_quote, draft):

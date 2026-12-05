@@ -8,6 +8,7 @@ from app.contracts import DraftQuote, Escalation, PolicyCheckResult
 
 CENT = Decimal("0.01")
 CAP = Decimal("1.15")
+PRICE_FIX_DECLINED = "Customer declined the revised price."
 
 
 class PriceFixProposal(BaseModel):
