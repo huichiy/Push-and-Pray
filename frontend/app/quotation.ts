@@ -12,3 +12,10 @@ export type Quotation = {
   currency: "RM";
   is_demo: boolean;
 };
+
+export type HoldingReply = {
+  rfq_id: string;
+  status: "escalated";
+  message: string;
+  status_path: string;
+};

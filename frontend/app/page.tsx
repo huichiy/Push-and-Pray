@@ -2,9 +2,9 @@
 
 import { type FormEvent, useState } from "react";
 import { backendUrl } from "./backend";
-import type { Quotation } from "./quotation";
+import type { HoldingReply, Quotation } from "./quotation";
 
-type Exchange = { message: string; quotation: Quotation };
+type Exchange = { message: string; reply: Quotation | HoldingReply };
 
 export default function Home() {
   const [message, setMessage] = useState("");
@@ -38,8 +38,8 @@ export default function Home() {
         return;
       }
 
-      const quotation: Quotation = await response.json();
-      setExchanges((previous) => [...previous, { message: submittedMessage, quotation }]);
+      const reply: Quotation | HoldingReply = await response.json();
+      setExchanges((previous) => [...previous, { message: submittedMessage, reply }]);
       setMessage("");
     } catch {
       setError("Could not reach the Quotation Agent. Try again.");
@@ -54,12 +54,12 @@ export default function Home() {
       <p>Describe the parts you need, including material, thickness, quantity, and delivery date.</p>
 
       <section aria-label="RFQ conversation" aria-live="polite">
-        {exchanges.map(({ message, quotation }) => (
-          <div className="exchange" key={quotation.rfq_id}>
+        {exchanges.map(({ message, reply }) => (
+          <div className="exchange" key={reply.rfq_id}>
             <p className="message">
               <strong>You</strong><br />{message}
             </p>
-            <QuotationCard quotation={quotation} />
+            {"status" in reply ? <p>{reply.message} <a href={reply.status_path}>Check RFQ status</a></p> : <QuotationCard quotation={reply} />}
           </div>
         ))}
       </section>

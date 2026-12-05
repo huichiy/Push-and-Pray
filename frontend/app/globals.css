@@ -112,3 +112,64 @@ button:disabled {
 [role="alert"] {
   color: #9d2121;
 }
+
+.report {
+  margin-top: 1rem;
+}
+.report section + section {
+  border-top: 1px solid #ccd7d2;
+  margin-top: 1.5rem;
+  padding-top: 0.75rem;
+}
+.table-scroll,
+pre {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.5rem;
+  border-bottom: 1px solid #dde5e1;
+}
+.evidence-link {
+  background: none;
+  color: #21594b;
+  padding: 0;
+  text-decoration: underline;
+}
+select {
+  padding: 0.65rem;
+  font: inherit;
+  max-width: 100%;
+}
+dt {
+  font-weight: 600;
+}
+dd {
+  margin: 0.25rem 0 0.75rem;
+}
+.price-chart {
+  max-height: 22rem;
+  overflow-y: auto;
+}
+.chart-row {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) 1fr 6rem;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  background: transparent;
+  color: #21594b;
+  text-align: left;
+  font-size: 0.85rem;
+}
+.chart-bar {
+  display: block;
+  background: #438b75;
+  height: 0.7rem;
+  border-radius: 0.2rem;
+}
