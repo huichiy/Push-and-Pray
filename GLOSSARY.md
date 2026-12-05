@@ -41,20 +41,60 @@ The price sent to the **Customer**: a **Draft Quote** that either passed every *
 _Avoid_: quote (on its own), offer
 
 **Policy Rule**:
-A fixed, checkable condition that a **Draft Quote** must pass to proceed without a **Reviewer**.
-_Avoid_: guardrail, heuristic, check
+A named condition that a **Draft Quote** must pass to proceed without a **Reviewer**. Each is either a **Guardrail** or a **Judgement Rule**.
+_Avoid_: heuristic, check
+
+**Guardrail**:
+A **Policy Rule** that is plain arithmetic on the **Draft Quote**'s numbers (margin, price spike, deadline, order value), checked by code as the last gate before anything is sent. No agent can override it.
+_Avoid_: hard rule, validator
+
+**Judgement Rule**:
+A **Policy Rule** that needs judgement (unknown part, unsure field, unexplained price, suspicious instruction), decided by the **Core Agent**, with a fixed code version used in **Safe Mode**.
+_Avoid_: soft rule, LLM rule
+
+**Safe Mode**:
+How the system runs when the **Core Agent** cannot answer (model down or rate-limited): **Judgement Rules** use their code versions, which escalate or park when in doubt and never relax.
+_Avoid_: offline mode, degraded mode
 
 **Routine RFQ**:
 An **RFQ** whose **Draft Quote** passes every **Policy Rule**, so no person looks at it.
 _Avoid_: normal request, happy path
 
+**Fix Attempt**:
+A bounded change the agent proposes when a **Policy Rule** fails, such as a re-price, a split delivery or a **Clarification**, after which every **Policy Rule** is checked again. A fix that changes what the **Customer** gets is offered to them as a choice.
+_Avoid_: workaround, retry, auto-correction
+
+**Safety Rule**:
+A **Policy Rule** whose handling is fixed: it is never relaxed by a **Trust Threshold** and never overridden by a **Learned Rule**.
+_Avoid_: hard rule, blocker
+
 **Escalation**:
-Handing an **RFQ** to the **Reviewer** because at least one **Policy Rule** failed, together with the rule and the reason.
+Handing an **RFQ** to the **Reviewer** as a last resort: at least one **Policy Rule** failed and no **Fix Attempt** made every rule pass. It carries the failed rules, the fixes tried and the reason.
 _Avoid_: exception, flag, alert
+
+**Decline**:
+The **Avatar**'s polite answer, sent without a person, that the manufacturer does not make what an **RFQ** asks for.
+_Avoid_: rejection, refusal
+
+**Parked RFQ**:
+An **RFQ** paused because the **Customer** left during a **Clarification**. It is not an **Escalation**: it waits, and resumes when the **Customer** returns through the status link.
+_Avoid_: abandoned RFQ, pending
+
+**Holding Reply**:
+What the **Avatar** tells the **Customer** when their **RFQ** becomes an **Escalation**: a calm acknowledgement and the status link, with no internal reasons.
+_Avoid_: rejection, error message
 
 **Escalation Report**:
 What the **Reviewer** sees for an **Escalation**: the failed **Policy Rules**, the evidence behind each figure, and the actions they can take.
 _Avoid_: dashboard, alert page
+
+**Avatar**:
+The speaking 3D face of the **Sales Agent** on the website, and the only way a **Customer** deals with the system. It never reveals costs, margins, **Policy Rules** or other **Customers**' data.
+_Avoid_: bot, chatbot, assistant
+
+**Core Agent**:
+The agent that orchestrates the **Sales Agent** and **Cost Agent**, reviews their work and sends it back for one round of reflection, and decides the **Judgement Rules**.
+_Avoid_: orchestrator, judge, master agent
 
 **Sales Agent**:
 The agent that faces the **Customer**: it reads the **RFQ** into fields with a confidence for each, and writes the **Quotation** reply.
@@ -67,6 +107,18 @@ _Avoid_: pricing bot, calculator
 **Evaluation Set**:
 A fixed collection of **RFQs**, routine and adversarial, each labelled with the expected outcome: **Quotation**, **Escalation** with which **Policy Rules**, **Clarification**, or **Off-topic Message**. Scored on whether the decision is right, not on exact prices.
 _Avoid_: test cases, benchmark
+
+**Learning Loop**:
+A way the agent changes its own behaviour from recorded outcomes, without model training: each **Reviewer** decision or **Customer** choice updates a **Learned Rule** or **Trust Threshold** by a fixed calculation.
+_Avoid_: training, fine-tuning, memory
+
+**Learned Rule**:
+A **Fix Attempt** learned from a **Reviewer**'s edit on an **Escalation**, limited to a scope (such as one **Customer** and one **Policy Rule**), recorded with its source, how often it has applied, and an undo.
+_Avoid_: override, exception rule
+
+**Trust Threshold**:
+The per-scope setting that decides whether a relaxable **Policy Rule** still escalates: relaxed after repeated unchanged approvals of the same kind of **Escalation**, tightened again after a rejection or edit, never past the rule's hard floor.
+_Avoid_: confidence level, auto-approve
 
 **Reviewer**:
 The person at the manufacturer who decides on an **Escalation**: a sales or admin staff member, or the owner.

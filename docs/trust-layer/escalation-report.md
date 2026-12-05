@@ -2,7 +2,7 @@
 
 What the **Reviewer** sees when an RFQ becomes an **Escalation**. Every number on the report links back to the ERP row it came from, so the Reviewer can check it without opening the ERP.
 
-Each section has a stable ID so designs, tickets and feedback can point to it. Visual design is open; the content below is fixed.
+Because Escalation is the last resort, the report also shows what the agent already tried (ER-8). Each section has a stable ID so designs, tickets and feedback can point to it. Visual design is open; the content below is fixed.
 
 ## Summary
 
@@ -15,6 +15,7 @@ Each section has a stable ID so designs, tickets and feedback can point to it. V
 | ER-5 | RFQ vs extraction | Original RFQ (photo, PDF or text) beside the extracted fields and each field's confidence | Raw RFQ, Sales Agent output |
 | ER-6 | Suggested fix | The agent's proposal, e.g. "RM 7.80/pc restores 15% margin"; one click to adopt | Cost Agent output |
 | ER-7 | Decision log | Which action the Reviewer took, any price change, and their note | Audit log |
+| ER-8 | Fix attempts tried | Each Fix Attempt the agent tried, the options offered to the Customer, and why each failed or was declined | Core Agent and Cost Agent output |
 
 ## Sections in detail
 
@@ -53,8 +54,18 @@ Each section has a stable ID so designs, tickets and feedback can point to it. V
 - Records who decided, when, which action, the before and after price, and the note.
 - Written to the audit log so the Quotation can be traced to the decision.
 
+### ER-8 Fix attempts tried
+
+- Escalation is a last resort, so the Reviewer sees what the agent already tried: e.g. "Re-price to RM 9.77 (+15% cap): margin 13%, still below 15%" or "Offered split delivery: Customer declined".
+- Lets the Reviewer start from the agent's work instead of redoing it.
+
+## Learned panel
+
+Next to the Escalation list, `/review` has a **Learned panel**: one row per Learned Rule and Trust Threshold, with what it does in plain words, its scope, the decisions it came from, how often it has fired, and an undo ([ADR 0004](../adr/0004-how-the-agent-learns.md)).
+
 ## Change log
 
 | Date | Change |
 |---|---|
 | 2026-12-05 | First version: ER-1 to ER-7. |
+| 2026-12-05 | ER-8 Fix attempts tried and the Learned panel (Q59). |
