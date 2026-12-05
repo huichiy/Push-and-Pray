@@ -3,13 +3,13 @@
 import json
 import os
 from base64 import b64encode
-from datetime import date
 from typing import Self
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.contracts import Confidence, ExtractedFields, NonBlank, RFQRequest
+from app.evaluation_replay import evaluation_date, evaluation_sampling
 from app.sales_demo import extract_demo_fields, rfq_content
 
 
@@ -95,7 +95,7 @@ class SalesAgent:
                 )
             ])
 
-        instructions = f"{INSTRUCTIONS}\nRFQ date: {date.today().isoformat()}."
+        instructions = f"{INSTRUCTIONS}\nRFQ date: {evaluation_date().isoformat()}."
         model_input = content
         if feedback:
             instructions += "\nConsider the feedback only where it is supported by the RFQ text."
@@ -117,7 +117,7 @@ class SalesAgent:
         content = [attachment]
         if content_note := rfq_content(note):
             content.append({"type": "input_text", "text": content_note})
-        instructions = f"{INSTRUCTIONS}\n{ATTACHMENT_INSTRUCTIONS}\nRFQ date: {date.today().isoformat()}."
+        instructions = f"{INSTRUCTIONS}\n{ATTACHMENT_INSTRUCTIONS}\nRFQ date: {evaluation_date().isoformat()}."
         return await self._request_extraction(
             api_key, instructions, [{"role": "user", "content": content}],
             default_model="gpt-5.4-mini", timeout=60,
@@ -127,13 +127,15 @@ class SalesAgent:
         self, api_key: str, instructions: str, model_input: str | list[dict], *,
         default_model: str = "gpt-4.1-mini", timeout: float = 25,
     ) -> SalesExtraction:
+        model_name = os.getenv("SALES_AGENT_MODEL") or default_model
         try:
             async with httpx.AsyncClient(timeout=timeout) as client:
                 response = await client.post(
                     "https://api.openai.com/v1/responses",
                     headers={"Authorization": f"Bearer {api_key}"},
                     json={
-                        "model": os.getenv("SALES_AGENT_MODEL") or default_model,
+                        "model": model_name,
+                        **evaluation_sampling(model_name),
                         "instructions": instructions,
                         "input": model_input,
                         "store": False,

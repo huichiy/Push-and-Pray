@@ -5,7 +5,6 @@ import re
 import secrets
 import sqlite3
 from contextlib import closing, contextmanager
-from datetime import date
 from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
@@ -22,8 +21,9 @@ from app.conversation import (
 )
 from app.core_agent import CoreAgentError, run_core_agent
 from app.erp_cost_agent import ERPCostAgent
+from app.evaluation_replay import capture_output, current_tape, evaluation_date
 from app.price_fixes import PriceFixProposal
-from app.review_api import get_review_store
+from app.review_api import evaluation_store, get_review_store
 from app.rfq_responses import HoldingReply, PriceChoice, get_core_model
 from app.rfq_upload import read_rfq_upload
 from app.sales_agent import SalesAgent, SalesExtraction, SalesExtractionError
@@ -45,7 +45,8 @@ class ClarificationAnswer(BaseModel):
 
 @contextmanager
 def _store():
-    path = Path(os.getenv("CONVERSATION_DB_PATH") or DEFAULT_STORE)
+    staged = evaluation_store.get()
+    path = Path(staged.path if staged else os.getenv("CONVERSATION_DB_PATH") or DEFAULT_STORE)
     path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(path, timeout=5)) as database, database:
         database.execute(
@@ -106,13 +107,13 @@ def _finish(conversation: Conversation) -> Conversation:
 
 async def _extract(rfq: RFQRequest, feedback: str | None = None) -> SalesExtraction:
     try:
-        return await SalesAgent().extract(rfq, feedback)
+        return await capture_output("intake", SalesExtraction, lambda: SalesAgent().extract(rfq, feedback))
     except SalesExtractionError as exc:
         raise HTTPException(503, "RFQ extraction is temporarily unavailable.") from exc
 
 
 async def _review_captured_rfq(conversation: Conversation, model: Model | None, message: str) -> None:
-    if model is None and not os.getenv("OPENAI_API_KEY", "").strip():
+    if model is None and not os.getenv("OPENAI_API_KEY", "").strip() and current_tape.get() is None:
         return
     rfq = RFQRequest(
         customer_name=conversation.customer.name, customer_email=conversation.customer.email, message=message,
@@ -185,7 +186,9 @@ async def start_attachment_conversation(request: Request, model: CoreModel) -> C
     except ValidationError as exc:
         raise HTTPException(422, "Check your company name and email.") from exc
     try:
-        extraction = await SalesAgent().extract_attachment(upload.data, upload.media_type, note)
+        extraction = await capture_output(
+            "intake", SalesExtraction, lambda: SalesAgent().extract_attachment(upload.data, upload.media_type, note),
+        )
     except SalesExtractionError as exc:
         raise HTTPException(
             503, "The Sales Agent could not read this attachment. Try another file or type your RFQ.",
@@ -202,7 +205,7 @@ async def _capture_rfq(
         token=secrets.token_urlsafe(32),
         status="clarification" if clarification else "received",
         rfq_id=str(uuid4()),
-        rfq_date=date.today(),
+        rfq_date=evaluation_date(),
         customer=Customer(name=request.customer_name, email=request.customer_email),
         original_message=request.message,
         extraction=extraction,
