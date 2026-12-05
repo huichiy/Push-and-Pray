@@ -58,6 +58,7 @@ class CostBreakdownLine(BaseModel):
     unit_cost: Money
     subtotal: Money
     erp_row: ERPRowReference
+    name: NonBlank | None = None
     current_price: Money | None = None
     average_price_90d: Money | None = None
 
