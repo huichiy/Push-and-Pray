@@ -66,3 +66,7 @@ Tickets are GitHub Issues in this repo. You don't need any special skills or plu
    gh pr create --base dev --title "Part Match (#3)" --body "Closes #3"
    ```
 6. **Close the ticket after the PR merges.** `Closes #3` only auto-closes when merging into `main` (the default branch), not `dev`. So close it by hand: `gh issue close 3`, or **Close issue** on the website. Until it is closed, every ticket it blocks stays blocked.
+
+**One ticket, one branch.** Only the assignee opens the branch; anyone helping works in that same branch. #3 (skeleton and Draft Quote contract) is done by the whole team in one `feat/3-...` branch, and #4, #5 and #6 start only after it is merged into `dev` and closed.
+
+**Common mistakes:** forgetting `--base dev` (the PR then targets the protected `main`), and branching without `git pull` first (the branch starts from an old `dev` and conflicts later).
