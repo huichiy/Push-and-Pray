@@ -1,3 +1,4 @@
+import os
 from datetime import UTC, datetime, time
 from pathlib import Path
 from typing import Annotated, Literal
@@ -11,6 +12,7 @@ from pydantic import BaseModel
 
 from app.contracts import Escalation, Quotation, RFQRequest
 from app.core_agent import CoreAgentError, run_core_agent
+from app.erp_cost_agent import ERPCostAgent
 from app.fixtures import fixture_guardrail_draft_quotes
 from app.guardrails import check_guardrails
 from app.stub_agents import StubCostAgent, StubSalesAgent
@@ -49,9 +51,10 @@ def get_core_model() -> Model | None:
 async def submit_rfq(
     request: RFQRequest, model: Annotated[Model | None, Depends(get_core_model)]
 ) -> Quotation | JSONResponse:
+    cost_agent = ERPCostAgent() if os.getenv("ERP_DATABASE_URL") else StubCostAgent()
     try:
         result = await run_core_agent(
-            request, sales_agent=StubSalesAgent(), cost_agent=StubCostAgent(), model=model
+            request, sales_agent=StubSalesAgent(), cost_agent=cost_agent, model=model
         )
     except CoreAgentError as exc:
         raise HTTPException(503, "We couldn't complete your RFQ review. Please try again.") from exc

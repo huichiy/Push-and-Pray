@@ -1,5 +1,7 @@
+from unittest.mock import Mock
 from uuid import UUID
 
+import psycopg
 import pytest
 from agents.testing import ScriptedModel
 from fastapi.testclient import TestClient
@@ -16,6 +18,8 @@ def test_health():
 
 @pytest.fixture
 def use_model(monkeypatch):
+    monkeypatch.delenv("ERP_DATABASE_URL", raising=False)
+
     def inject(model):
         monkeypatch.setitem(app.dependency_overrides, get_core_model, lambda: model)
 
@@ -75,6 +79,25 @@ def test_model_unavailable_returns_503(rfq, use_model):
     response = client.post("/rfq", json=rfq.model_dump())
     assert response.status_code == 503
     assert response.json()["detail"]
+
+
+@pytest.mark.parametrize("configured", [False, True], ids=["stub", "erp"])
+def test_rfq_uses_erp_only_when_configured(rfq, scripted_model, use_model, monkeypatch, configured):
+    use_model(scripted_model())
+    if configured:
+        monkeypatch.setenv("ERP_DATABASE_URL", "postgresql://erp.invalid/quotes")
+    cost = Mock(side_effect=psycopg.OperationalError("ERP connection failed"))
+    monkeypatch.setattr("app.erp_cost_agent.cost_rfq", cost)
+
+    response = client.post("/rfq", json=rfq.model_dump())
+    if configured:
+        cost.assert_called_once()
+        assert response.status_code == 503
+        assert response.json() == {"detail": "We couldn't complete your RFQ review. Please try again."}
+    else:
+        cost.assert_not_called()
+        assert response.status_code == 200
+        assert response.json()["total_price"] == "800.00"
 
 
 def test_submit_rfq_rejects_a_blank_message():
