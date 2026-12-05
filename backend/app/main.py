@@ -1,14 +1,19 @@
 from datetime import UTC, datetime, time
 from pathlib import Path
-from uuid import uuid4
+from typing import Annotated, Literal
 
+from agents import Model
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
-from app.contracts import Customer, Escalation, Quotation, RFQRequest
-from app.fixtures import fixture_draft_quote, fixture_guardrail_draft_quotes
+from app.contracts import Escalation, Quotation, RFQRequest
+from app.core_agent import CoreAgentError, run_core_agent
+from app.fixtures import fixture_guardrail_draft_quotes
 from app.guardrails import check_guardrails
+from app.stub_agents import StubCostAgent, StubSalesAgent
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
@@ -26,22 +31,40 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.post("/rfq")
-def submit_rfq(request: RFQRequest) -> Quotation:
-    """Return a clearly marked stand-in priced from a synthetic Draft Quote."""
-    draft_quote = fixture_draft_quote().model_copy(
-        update={
-            "rfq_id": f"demo-{uuid4()}",
-            "customer": Customer(name=request.customer_name, email=request.customer_email),
-            "raw_rfq_text": request.message,
-        }
-    )
-    return Quotation.from_draft_quote(draft_quote, is_demo=True)
+class HoldingReply(BaseModel):
+    rfq_id: str
+    status: Literal["escalated"] = "escalated"
+    message: str = "We received your request. Our team will review it and get back to you."
+
+
+received_escalations: list[Escalation] = []
+
+
+def get_core_model() -> Model | None:
+    """Use the configured model unless the caller injects a test model."""
+    return None
+
+
+@app.post("/rfq", response_model=Quotation, responses={202: {"model": HoldingReply}})
+async def submit_rfq(
+    request: RFQRequest, model: Annotated[Model | None, Depends(get_core_model)]
+) -> Quotation | JSONResponse:
+    try:
+        result = await run_core_agent(
+            request, sales_agent=StubSalesAgent(), cost_agent=StubCostAgent(), model=model
+        )
+    except CoreAgentError as exc:
+        raise HTTPException(503, "We couldn't complete your RFQ review. Please try again.") from exc
+    if isinstance(result.decision, Escalation):
+        received_escalations.append(result.decision)
+        reply = HoldingReply(rfq_id=result.decision.rfq_id)
+        return JSONResponse(reply.model_dump(), status_code=202)
+    return result.decision
 
 
 @app.get("/escalations")
 def list_escalations() -> list[Escalation]:
-    """Build the fixture Escalations for the Reviewer demo."""
+    """Return the fixture Escalations followed by RFQs awaiting review."""
     escalations = []
     for draft_quote in fixture_guardrail_draft_quotes():
         results = check_guardrails(draft_quote)
@@ -56,4 +79,4 @@ def list_escalations() -> list[Escalation]:
                     created_at=datetime.combine(draft_quote.rfq_date, time.min, tzinfo=UTC),
                 )
             )
-    return escalations
+    return escalations + received_escalations
