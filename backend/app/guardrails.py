@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.contracts import DraftQuote, DraftQuoteLineItem, NonBlank, PolicyCheckResult, PolicyRuleId
 
 if TYPE_CHECKING:
+    from app.learning import TrustThreshold
     from app.price_fixes import PriceFixProposal
 
 Threshold = Annotated[Decimal, Field(allow_inf_nan=False)]
@@ -187,6 +188,34 @@ DEFAULT_GUARDRAILS = (
         rule_class=RuleClass.SAFETY,
     ),
 )
+
+
+def trusted_margin(
+    draft: DraftQuote, thresholds: Sequence["TrustThreshold"],
+) -> tuple[PolicyCheckResult, set[int]] | None:
+    from app.learning import part_family
+
+    margin_rule = next(rule for rule in DEFAULT_GUARDRAILS if rule.id == "PR-02")
+    if any(line.part_match is None for line in draft.line_items):
+        return None
+    families = {part_family(line.part_match) for line in draft.line_items}
+    records = [row for row in thresholds if row.rule_id == "PR-02" and row.threshold is not None
+               and row.customer_email == draft.customer.email.casefold() and row.part_family in families]
+    if families != {row.part_family for row in records}:
+        return None
+    overrides = {
+        f"{row.customer_email}|{row.rule_id}|{row.part_family}":
+            max(margin_rule.hard_floor, min(margin_rule.threshold, row.threshold))
+        for row in records
+    }
+    # The Draft Quote margin is aggregate. It must clear the strictest approved scope.
+    strictest = max(overrides, key=overrides.get)
+    scoped = margin_rule.model_copy(update={"scope_overrides": overrides})
+    result, = check_guardrails(draft, scope=strictest, rules=[scoped])
+    if not result.passed:
+        return None
+    result.reason += f" meets the Trust Threshold of {percentage(overrides[strictest])}."
+    return result, {row.id for row in records}
 
 
 def check_guardrails(

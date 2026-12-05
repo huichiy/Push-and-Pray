@@ -11,7 +11,7 @@ from psycopg import sql
 from app.contracts import Escalation, Quotation
 from app.erp import open_erp
 from app.notifications import notify_decision
-from app.learning import LearnedPanelItem, LearnedRule
+from app.learning import LearnedPanelItem, LearnedRule, TrustThreshold
 from app.review import ReviewDecision, ReviewStore
 
 router = APIRouter()
@@ -38,6 +38,19 @@ def row_or_404(rfq_id):
 @router.get("/learned")
 def learned_panel() -> list[LearnedPanelItem]:
     return get_review_store().learned_panel()
+
+
+@router.get("/learned/trust-thresholds")
+def trust_thresholds() -> list[TrustThreshold]:
+    return get_review_store().trust_panel()
+
+
+@router.post("/learned/trust-thresholds/{threshold_id}/undo")
+def undo_trust_threshold(threshold_id: int) -> TrustThreshold:
+    try:
+        return get_review_store().undo_trust_threshold(threshold_id)
+    except KeyError:
+        raise HTTPException(404, "Trust Threshold not found") from None
 
 
 @router.post("/learned/{rule_id}/undo")

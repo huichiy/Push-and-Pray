@@ -96,6 +96,7 @@ async def apply_feedback(request: Request, store: ReviewStore, staged: ReviewSto
     # Keep ids stable when stored proposals are published alongside these new Learned Rules.
     with staged.connect() as db:
         db.execute("UPDATE learned_rules SET id = id + ?", (secrets.randbits(50),))
+        db.execute("UPDATE trust_thresholds SET id = id + ?", (secrets.randbits(50),))
 
 
 async def follow_script(client: httpx.AsyncClient, case: EvaluationCase, store: ReviewStore) -> Observation:
@@ -250,7 +251,8 @@ def reset() -> dict[str, str]:
             schema = "chat"
         db.execute("BEGIN IMMEDIATE")
         create_results_table(db)
-        for table in ("evaluation_results", "learned_rules", "customer_price_picks", "price_choices", "reviews"):
+        for table in ("evaluation_results", "learned_rules", "trust_thresholds", "trust_approvals",
+                      "customer_price_picks", "price_choices", "reviews"):
             db.execute(f"DELETE FROM {table}")
         if db.execute(f"SELECT 1 FROM {schema}.sqlite_master WHERE type='table' AND name='conversations'").fetchone():
             db.execute(f"DELETE FROM {schema}.conversations")
@@ -312,8 +314,10 @@ def publish_round(store: ReviewStore, staged: ReviewStore, report: RoundResult) 
         db.execute("INSERT INTO main.reviews SELECT * FROM staged.reviews WHERE decision IS NULL")
         try:
             db.execute("INSERT INTO main.learned_rules SELECT * FROM staged.learned_rules")
+            db.execute("INSERT INTO main.trust_thresholds SELECT * FROM staged.trust_thresholds")
+            db.execute("INSERT INTO main.trust_approvals SELECT * FROM staged.trust_approvals")
         except sqlite3.IntegrityError as exc:
-            raise HTTPException(409, "A Learned Rule already exists for the scripted feedback scope.") from exc
+            raise HTTPException(409, "The app already contains learning for the scripted feedback scope.") from exc
         db.execute("INSERT INTO main.price_choices SELECT * FROM staged.price_choices")
         db.execute("""INSERT INTO main.customer_price_picks (token, email, action)
                       SELECT token, email, action FROM staged.customer_price_picks ORDER BY id""")
