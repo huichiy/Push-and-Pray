@@ -10,7 +10,7 @@ from app.contracts import Quotation
 
 class HoldingReply(BaseModel):
     rfq_id: str
-    status: Literal["escalated"] = "escalated"
+    status: Literal["escalated", "parked"] = "escalated"
     message: str = "We received your request. Our team will review it and get back to you."
     status_path: str
 

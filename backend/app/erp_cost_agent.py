@@ -3,9 +3,8 @@ from datetime import date
 
 import psycopg
 
-from app.agent_ports import SalesExtraction
+from app.agent_ports import AgentUnavailableError, SalesExtraction
 from app.contracts import Customer, DraftQuote
-from app.core_agent import CoreAgentError
 from app.cost_agent import CostRequest, cost_rfq
 
 
@@ -31,5 +30,4 @@ class ERPCostAgent:
             )
             return await asyncio.to_thread(cost_rfq, request)
         except (psycopg.Error, ValueError) as exc:
-            # TODO(#16): Park the RFQ when ERP costing cannot complete.
-            raise CoreAgentError("The ERP Cost Agent could not complete the Draft Quote.") from exc
+            raise AgentUnavailableError("ERP costing is unavailable.") from exc

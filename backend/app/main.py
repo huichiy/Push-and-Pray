@@ -16,6 +16,7 @@ from app.price_fixes import PriceFixProposal
 from app.erp_cost_agent import ERPCostAgent
 from app.fixtures import fixture_guardrail_draft_quotes
 from app.guardrails import check_guardrails
+from app.parked import ParkRFQ, save_parked
 from app.sales_agent import SalesAgent, SalesExtraction, SalesExtractionError
 from app.sales_agent_adapter import RealSalesAgent
 from app.stub_agents import StubCostAgent, StubSalesAgent
@@ -55,12 +56,21 @@ received_escalations: list[Escalation] = []
 async def submit_rfq(
     request: RFQRequest, model: Annotated[Model | None, Depends(get_core_model)]
 ) -> Quotation | PriceChoice | JSONResponse:
-    sales_agent = RealSalesAgent() if os.getenv("OPENAI_API_KEY", "").strip() else StubSalesAgent()
+    use_sales_agent = os.getenv("OPENAI_API_KEY", "").strip() or os.getenv("SIMULATE_MODEL_429") == "all"
+    sales_agent = RealSalesAgent() if use_sales_agent else StubSalesAgent()
     cost_agent = ERPCostAgent() if os.getenv("ERP_DATABASE_URL") else StubCostAgent()
     try:
         result = await run_core_agent(
             request, sales_agent=sales_agent, cost_agent=cost_agent, model=model
         )
+    except ParkRFQ as park:
+        with get_review_store().connect() as db:
+            token = save_parked(db, park, request)
+        reply = HoldingReply(
+            rfq_id=park.rfq_id, status="parked", status_path=f"/status/{token}",
+            message="We received and saved your request. We'll continue as soon as our system is available.",
+        )
+        return JSONResponse(reply.model_dump(), status_code=202)
     except CoreAgentError as exc:
         raise HTTPException(503, "We couldn't complete your RFQ review. Please try again.") from exc
     if isinstance(result.decision, PriceFixProposal):

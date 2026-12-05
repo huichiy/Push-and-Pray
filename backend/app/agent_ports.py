@@ -37,6 +37,10 @@ class SalesExtraction(BaseModel):
     detected_instructions: list[str] = Field(default_factory=list)
 
 
+class AgentUnavailableError(RuntimeError):
+    """A Sales or Cost Agent could not supply evidence for this RFQ."""
+
+
 class SalesAgent(Protocol):
     async def extract(self, rfq: RFQRequest, feedback: str | None) -> SalesExtraction: ...
 
