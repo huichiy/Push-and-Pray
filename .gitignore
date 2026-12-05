@@ -11,3 +11,5 @@ node_modules/
 .pnpm-store/
 next-env.d.ts
 *.tsbuildinfo
+*.sqlite3
+*.sqlite3-journal

@@ -18,10 +18,12 @@ from app.guardrails import check_guardrails
 from app.sales_agent import SalesAgent, SalesExtraction, SalesExtractionError
 from app.sales_agent_adapter import RealSalesAgent
 from app.stub_agents import StubCostAgent, StubSalesAgent
+from app.review_api import get_review_store, router as review_router
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 app = FastAPI(title="Push-and-Pray")
+app.include_router(review_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
@@ -47,6 +49,7 @@ class HoldingReply(BaseModel):
     rfq_id: str
     status: Literal["escalated"] = "escalated"
     message: str = "We received your request. Our team will review it and get back to you."
+    status_path: str
 
 
 received_escalations: list[Escalation] = []
@@ -71,7 +74,8 @@ async def submit_rfq(
         raise HTTPException(503, "We couldn't complete your RFQ review. Please try again.") from exc
     if isinstance(result.decision, Escalation):
         received_escalations.append(result.decision)
-        reply = HoldingReply(rfq_id=result.decision.rfq_id)
+        token = get_review_store().register(result.decision)
+        reply = HoldingReply(rfq_id=result.decision.rfq_id, status_path=f"/status/{token}")
         return JSONResponse(reply.model_dump(), status_code=202)
     return result.decision
 
@@ -93,4 +97,7 @@ def list_escalations() -> list[Escalation]:
                     created_at=datetime.combine(draft_quote.rfq_date, time.min, tzinfo=UTC),
                 )
             )
-    return escalations + received_escalations
+    store = get_review_store()
+    for escalation in escalations + received_escalations:
+        store.register(escalation)
+    return store.all()

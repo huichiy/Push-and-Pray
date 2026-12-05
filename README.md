@@ -74,3 +74,26 @@ Missing matches, quantities, BOMs or current prices leave totals unset; connecti
 Database tests are opt-in because they create a schema, role and seed records. Point `TEST_ERP_ADMIN_URL` at an empty,
 disposable pgvector database and run `uv run pytest`. Without it, the three integration tests are skipped.
 The tests verify SQL pricing, Customer isolation, seed idempotence, and write rejection even when transaction read-only mode is disabled.
+
+## Escalation Report and Reviewer decisions (issue #10)
+
+This work builds on Core Agent PR #26. `/review` opens each Escalation's ER-1–ER-8 report,
+including cost evidence, price history, extraction confidence, suggested price fixes, and the decision log.
+Click a cost or chart value to inspect its cited ERP record. Material price history is fetched in one
+read-only query per line item; synthetic fixtures explicitly report when dated history is unavailable.
+
+Approve as-is issues the existing Draft Quote. Edit price accepts one RM unit price per line and recalculates
+line totals and the Quotation total using Decimal arithmetic. Reject issues no Quotation.
+Each decision records the entered Reviewer name, time, action, before/after total, edited unit prices, and internal note.
+Decisions are final for this flow; repeated or simultaneous submissions return HTTP 409.
+
+Escalations, decisions, and unguessable Customer status links persist in `backend/reviews.sqlite3`
+(override with `REVIEW_DATABASE_PATH`). The file is ignored by Git. The Holding Reply links to
+`/status/<token>`, which shows pending, the approved Quotation, or a polite Decline; it never returns
+costs, Policy Rules, or Reviewer notes. Refresh the status page after a decision.
+
+This remains a local demo: staff routes have no authentication and Reviewer names are self-reported.
+Use a private staff deployment/authentication layer before exposing `/escalations` publicly.
+The PR-04 confidence threshold is still TBD in the policy specification, so the report shows each
+confidence and highlights missing values without inventing a threshold. The real Sales Agent remains
+dependent on issue #4; the Core Agent's scripted-model tests cover the complete review flow meanwhile.

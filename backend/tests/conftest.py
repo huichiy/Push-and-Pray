@@ -7,6 +7,13 @@ from agents.testing import ScriptedModel, assistant_message, function_call
 from app.contracts import RFQRequest
 
 
+@pytest.fixture(autouse=True)
+def isolated_reviews(tmp_path, monkeypatch):
+    from app.review import ReviewStore
+    monkeypatch.setattr("app.review_api._store", ReviewStore(tmp_path / "reviews.sqlite3"))
+    monkeypatch.setattr("app.main.received_escalations", [])
+
+
 @pytest.fixture
 def rfq():
     deadline = date.today() + timedelta(days=14)

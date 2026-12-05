@@ -70,7 +70,8 @@ def test_escalation_returns_holding_reply_and_appears_after_fixtures(
     response = client.post("/rfq", json=rfq.model_dump())
     assert response.status_code == 202
     reply = response.json()
-    assert set(reply) == {"rfq_id", "status", "message"}
+    assert set(reply) == {"rfq_id", "status", "message", "status_path"}
+    assert client.get(reply["status_path"]).json() == {"status": "pending", "quotation": None}
     assert reply["status"] == "escalated"
     assert reply["message"]
     entries = client.get("/escalations").json()
