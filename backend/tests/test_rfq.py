@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+from datetime import date
 from unittest.mock import AsyncMock, Mock, call
 from uuid import UUID
 
@@ -6,6 +7,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+from app import core_agent
 from app.erp import PostgresERP
 from app.fixtures import fixture_draft_quote
 from app.main import app, get_core_model
@@ -80,6 +82,9 @@ def test_escalation_returns_holding_reply_and_is_listed_with_fixtures(
 
 def test_core_simulation_without_key_uses_stub_sales_and_checks_history(rfq, monkeypatch):
     monkeypatch.setenv("SIMULATE_MODEL_429", "core")
+    draft = fixture_draft_quote()
+    draft.line_items[0].reference_quote.unit_cost = None
+    monkeypatch.setattr("app.stub_agents.fixture_draft_quote", lambda: draft)
     extract = AsyncMock(side_effect=AssertionError("unexpected Sales provider call"))
     monkeypatch.setattr(SalesAgent, "extract", extract)
     response = client.post("/rfq", json=rfq.model_dump())
@@ -89,6 +94,29 @@ def test_core_simulation_without_key_uses_stub_sales_and_checks_history(rfq, mon
     entry = client.get(f"/escalations/{rfq_id}").json()["escalation"]
     assert [(c["rule_id"], c["checked_by"]) for c in entry["failed_rules"]] == [("PR-07", "code")]
     extract.assert_not_awaited()
+
+
+def test_core_simulation_quotes_routine_demo_rfq(rfq, monkeypatch):
+    monkeypatch.setenv("SIMULATE_MODEL_429", "core")
+    judgement_checks = core_agent._judgement_checks
+    judgements = []
+
+    async def check_on_demo_date(run, model, notices):
+        run.rfq_date = date(2026, 12, 5)
+        result = await judgement_checks(run, model, notices)
+        judgements.append(result)
+        return result
+
+    monkeypatch.setattr(core_agent, "_judgement_checks", check_on_demo_date)
+    rfq.message = "Please quote 100 SS304 brackets, 2 mm, delivery 19 Dec 2026."
+    response = client.post("/rfq", json=rfq.model_dump())
+    assert response.status_code == 200
+    assert response.json()["currency"] == "RM"
+    assert response.json()["total_price"] == "800.00"
+    [(checks, safe_mode)] = judgements
+    assert safe_mode is True
+    history = next(check for check in checks if check.rule_id == "PR-07")
+    assert history.passed and history.checked_by == "code"
 
 
 def test_invalid_judgement_still_returns_503(rfq, use_model, scripted_model, judgement):

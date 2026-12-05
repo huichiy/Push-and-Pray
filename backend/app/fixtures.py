@@ -65,6 +65,7 @@ def fixture_draft_quote() -> DraftQuote:
                         "erp_part_id": "PART-001",
                         "quantity": 100,
                         "unit_price": "8.00",
+                        "unit_cost": "6.00",
                         "quoted_on": "2026-10-01",
                     },
                     "most_recent_past_quote": {
