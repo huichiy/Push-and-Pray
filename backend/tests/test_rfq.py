@@ -4,9 +4,7 @@ from uuid import UUID
 
 import psycopg
 import pytest
-from agents.testing import ScriptedModel
 from fastapi.testclient import TestClient
-from openai import OpenAIError
 
 from app.erp import PostgresERP
 from app.fixtures import fixture_draft_quote
@@ -80,11 +78,17 @@ def test_escalation_returns_holding_reply_and_is_listed_with_fixtures(
     assert [r["rule_id"] for r in submitted["failed_rules"]] == ["PR-01"]
 
 
-def test_model_unavailable_prices_routine_rfq_in_safe_mode(rfq, use_model):
-    use_model(ScriptedModel([OpenAIError("unavailable")]))
+def test_core_simulation_without_key_uses_stub_sales_and_checks_history(rfq, monkeypatch):
+    monkeypatch.setenv("SIMULATE_MODEL_429", "core")
+    extract = AsyncMock(side_effect=AssertionError("unexpected Sales provider call"))
+    monkeypatch.setattr(SalesAgent, "extract", extract)
     response = client.post("/rfq", json=rfq.model_dump())
-    assert response.status_code == 200
-    assert response.json()["total_price"] == "800.00"
+    assert response.status_code == 202
+    assert response.json()["status"] == "escalated"
+    rfq_id = response.json()["rfq_id"]
+    entry = client.get(f"/escalations/{rfq_id}").json()["escalation"]
+    assert [(c["rule_id"], c["checked_by"]) for c in entry["failed_rules"]] == [("PR-07", "code")]
+    extract.assert_not_awaited()
 
 
 def test_invalid_judgement_still_returns_503(rfq, use_model, scripted_model, judgement):

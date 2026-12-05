@@ -21,9 +21,20 @@ def rate_limit():
     return RateLimitError("Rate limited", response=response, body=None)
 
 
+class CostAgentWithoutHistory(StubCostAgent):
+    """An established ERP part being quoted to this Customer for the first time."""
+
+    async def build_draft_quote(self, **kwargs):
+        draft = await super().build_draft_quote(**kwargs)
+        line = draft.line_items[0]
+        line.reference_quote = line.most_recent_past_quote = None
+        line.price_source = "cost_plus"
+        return draft
+
+
 def review(rfq, *, model=None, cost=None, sales=None):
     return asyncio.run(run_core_agent(
-        rfq, sales_agent=sales or StubSalesAgent(), cost_agent=cost or StubCostAgent(), model=model
+        rfq, sales_agent=sales or StubSalesAgent(), cost_agent=cost or CostAgentWithoutHistory(), model=model
     ))
 
 
@@ -50,7 +61,7 @@ def test_fallback_reuses_available_evidence(rfq, tool_names):
     steps = [[function_call(name, {"feedback": None}, call_id=name)] for name in tool_names]
     model = ScriptedModel([*steps, rate_limit()])
     sales = AsyncMock(wraps=StubSalesAgent())
-    cost = AsyncMock(wraps=StubCostAgent())
+    cost = AsyncMock(wraps=CostAgentWithoutHistory())
     result = review(rfq, model=model, sales=sales, cost=cost)
 
     assert result.safe_mode and result.outcome == "quotation"

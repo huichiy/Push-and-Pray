@@ -79,7 +79,7 @@ def get_core_model() -> Model | None:
 async def submit_rfq(
     request: RFQRequest, model: Annotated[Model | None, Depends(get_core_model)]
 ) -> Quotation | PriceChoice | JSONResponse:
-    use_sales_agent = os.getenv("OPENAI_API_KEY", "").strip() or os.getenv("SIMULATE_MODEL_429") in ("core", "all")
+    use_sales_agent = os.getenv("OPENAI_API_KEY", "").strip() or os.getenv("SIMULATE_MODEL_429") == "all"
     sales_agent = RealSalesAgent() if use_sales_agent else StubSalesAgent()
     cost_agent = ERPCostAgent() if os.getenv("ERP_DATABASE_URL") else StubCostAgent()
     try:
