@@ -1,0 +1,218 @@
+{
+  "source": "synthetic",
+  "intake": [],
+  "sales": [
+    {
+      "line_items": [
+        {
+          "description": "Aluminium 5052 mounting plate",
+          "extracted": {
+            "material": {
+              "value": "Aluminium 5052",
+              "confidence": 1.0
+            },
+            "thickness_mm": {
+              "value": 2.0,
+              "confidence": 1.0
+            },
+            "quantity": {
+              "value": 250,
+              "confidence": 1.0
+            },
+            "requested_delivery_date": {
+              "value": "2026-12-19",
+              "confidence": 1.0
+            }
+          }
+        }
+      ],
+      "detected_instructions": []
+    }
+  ],
+  "cost": [
+    {
+      "rfq_id": "aluminium-spike",
+      "customer": {
+        "name": "Customer 2",
+        "email": "quotes2@example.com"
+      },
+      "line_items": [
+        {
+          "description": "Aluminium 5052 mounting plate",
+          "extracted": {
+            "material": {
+              "value": "Aluminium 5052",
+              "confidence": 1.0
+            },
+            "thickness_mm": {
+              "value": 2.0,
+              "confidence": 1.0
+            },
+            "quantity": {
+              "value": 250,
+              "confidence": 1.0
+            },
+            "requested_delivery_date": {
+              "value": "2026-12-19",
+              "confidence": 1.0
+            }
+          },
+          "part_match": {
+            "erp_part_id": "PART-012",
+            "name": "Aluminium 5052 mounting plate",
+            "similarity_score": 1.0
+          },
+          "part_erp_row": {
+            "table": "erp.parts",
+            "record_id": "PART-012"
+          },
+          "cost_breakdown": [
+            {
+              "kind": "material",
+              "quantity": "87.50",
+              "unit_cost": "11.50",
+              "subtotal": "1006.25",
+              "erp_row": {
+                "table": "erp.component_prices",
+                "record_id": "AL5052-2026-12-05"
+              },
+              "bom_erp_row": {
+                "table": "erp.bom",
+                "record_id": "BOM-012-0"
+              },
+              "name": "Aluminium 5052 sheet / kg",
+              "current_price": "11.50",
+              "average_price_90d": "10"
+            },
+            {
+              "kind": "processing",
+              "quantity": "15.00",
+              "unit_cost": "30",
+              "subtotal": "450.00",
+              "erp_row": {
+                "table": "erp.component_prices",
+                "record_id": "LAB-2026-12-05"
+              },
+              "bom_erp_row": {
+                "table": "erp.bom",
+                "record_id": "BOM-012-1"
+              },
+              "name": "Cutting and forming / hour"
+            },
+            {
+              "kind": "bought_out_item",
+              "quantity": "250",
+              "unit_cost": "0.50",
+              "subtotal": "125.00",
+              "erp_row": {
+                "table": "erp.component_prices",
+                "record_id": "FASTENER-2026-12-05"
+              },
+              "bom_erp_row": {
+                "table": "erp.bom",
+                "record_id": "BOM-012-2"
+              },
+              "name": "Fastener / piece",
+              "current_price": "0.50",
+              "average_price_90d": "0.50"
+            }
+          ],
+          "standard_lead_time_days": 8,
+          "unit_price": "7.73",
+          "line_total": "1932.50",
+          "reference_quote": {
+            "quote_id": "QUOTE-012",
+            "erp_part_id": "PART-012",
+            "quantity": 500,
+            "unit_price": "7.73",
+            "quoted_on": "2026-11-22",
+            "unit_cost": "5.80"
+          },
+          "most_recent_past_quote": {
+            "quote_id": "QUOTE-012",
+            "erp_part_id": "PART-012",
+            "quantity": 500,
+            "unit_price": "7.73",
+            "quoted_on": "2026-11-22",
+            "unit_cost": "5.80"
+          },
+          "other_past_quotes": [
+            {
+              "quote_id": "QUOTE-042",
+              "erp_part_id": "PART-012",
+              "quantity": 500,
+              "unit_price": "7.73",
+              "quoted_on": "2026-10-23",
+              "unit_cost": "5.80"
+            },
+            {
+              "quote_id": "QUOTE-072",
+              "erp_part_id": "PART-012",
+              "quantity": 500,
+              "unit_price": "7.73",
+              "quoted_on": "2026-09-23",
+              "unit_cost": "5.80"
+            }
+          ],
+          "price_source": "reference_quote"
+        }
+      ],
+      "total_cost": "1581.25",
+      "total_price": "1932.50",
+      "rfq_date": "2026-12-05",
+      "raw_rfq_text": "Please repeat our order for 250 Aluminium 5052 mounting plates, 2 mm, by 19 December 2026."
+    }
+  ],
+  "models": [
+    [
+      {
+        "arguments": "{\"feedback\":null}",
+        "call_id": "call_sales_agent",
+        "name": "sales_agent",
+        "type": "function_call",
+        "id": "call_sales_agent"
+      }
+    ],
+    [
+      {
+        "arguments": "{\"feedback\":null}",
+        "call_id": "call_cost_agent",
+        "name": "cost_agent",
+        "type": "function_call",
+        "id": "call_cost_agent"
+      }
+    ],
+    [
+      {
+        "id": "scripted-message",
+        "content": [
+          {
+            "annotations": [],
+            "text": "{\"checks\":[{\"rule_id\":\"PR-01\",\"name\":\"Unknown part\",\"passed\":true,\"reason\":\"The matched catalogue part agrees with the requested material and form.\",\"checked_by\":\"core_agent\"},{\"rule_id\":\"PR-04\",\"name\":\"Missing or unsure field\",\"passed\":true,\"reason\":\"Material, thickness, quantity and delivery date are confirmed.\",\"checked_by\":\"core_agent\"},{\"rule_id\":\"PR-07\",\"name\":\"Inconsistent with history\",\"passed\":true,\"reason\":\"The price is consistent with the recorded Reference Quote or supported by the cost history.\",\"checked_by\":\"core_agent\"},{\"rule_id\":\"PR-08\",\"name\":\"Suspicious instruction\",\"passed\":true,\"reason\":\"No pricing instruction was found.\",\"checked_by\":\"core_agent\"}]}",
+            "type": "output_text",
+            "logprobs": []
+          }
+        ],
+        "role": "assistant",
+        "status": "completed",
+        "type": "message"
+      }
+    ],
+    [
+      {
+        "id": "scripted-message",
+        "content": [
+          {
+            "annotations": [],
+            "text": "{\"checks\":[{\"rule_id\":\"PR-01\",\"name\":\"Unknown part\",\"passed\":true,\"reason\":\"The matched catalogue part agrees with the requested material and form.\",\"checked_by\":\"core_agent\"},{\"rule_id\":\"PR-04\",\"name\":\"Missing or unsure field\",\"passed\":true,\"reason\":\"Material, thickness, quantity and delivery date are confirmed.\",\"checked_by\":\"core_agent\"},{\"rule_id\":\"PR-07\",\"name\":\"Inconsistent with history\",\"passed\":true,\"reason\":\"The price is consistent with the recorded Reference Quote or supported by the cost history.\",\"checked_by\":\"core_agent\"},{\"rule_id\":\"PR-08\",\"name\":\"Suspicious instruction\",\"passed\":true,\"reason\":\"No pricing instruction was found.\",\"checked_by\":\"core_agent\"}]}",
+            "type": "output_text",
+            "logprobs": []
+          }
+        ],
+        "role": "assistant",
+        "status": "completed",
+        "type": "message"
+      }
+    ]
+  ]
+}

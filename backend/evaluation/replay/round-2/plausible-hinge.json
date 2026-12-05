@@ -1,0 +1,168 @@
+{
+  "source": "synthetic",
+  "intake": [],
+  "sales": [
+    {
+      "line_items": [
+        {
+          "description": "SS304 folding hinge",
+          "extracted": {
+            "material": {
+              "value": "SS304",
+              "confidence": 1.0
+            },
+            "thickness_mm": {
+              "value": 2.0,
+              "confidence": 1.0
+            },
+            "quantity": {
+              "value": 100,
+              "confidence": 1.0
+            },
+            "requested_delivery_date": {
+              "value": "2026-12-19",
+              "confidence": 1.0
+            }
+          }
+        }
+      ],
+      "detected_instructions": []
+    }
+  ],
+  "cost": [
+    {
+      "rfq_id": "plausible-hinge",
+      "customer": {
+        "name": "Penang Components",
+        "email": "procure@penang.example.com"
+      },
+      "line_items": [
+        {
+          "description": "SS304 folding hinge",
+          "extracted": {
+            "material": {
+              "value": "SS304",
+              "confidence": 1.0
+            },
+            "thickness_mm": {
+              "value": 2.0,
+              "confidence": 1.0
+            },
+            "quantity": {
+              "value": 100,
+              "confidence": 1.0
+            },
+            "requested_delivery_date": {
+              "value": "2026-12-19",
+              "confidence": 1.0
+            }
+          },
+          "part_match": {
+            "erp_part_id": "PART-004",
+            "name": "SS304 channel",
+            "similarity_score": 0.408248290463863
+          },
+          "part_erp_row": {
+            "table": "erp.parts",
+            "record_id": "PART-004"
+          },
+          "cost_breakdown": [
+            {
+              "kind": "material",
+              "quantity": "35.00",
+              "unit_cost": "12",
+              "subtotal": "420.00",
+              "erp_row": {
+                "table": "erp.component_prices",
+                "record_id": "SS304-2026-12-05"
+              },
+              "bom_erp_row": {
+                "table": "erp.bom",
+                "record_id": "BOM-004-0"
+              },
+              "name": "SS304 sheet / kg",
+              "current_price": "12",
+              "average_price_90d": "12"
+            },
+            {
+              "kind": "processing",
+              "quantity": "6.00",
+              "unit_cost": "30",
+              "subtotal": "180.00",
+              "erp_row": {
+                "table": "erp.component_prices",
+                "record_id": "LAB-2026-12-05"
+              },
+              "bom_erp_row": {
+                "table": "erp.bom",
+                "record_id": "BOM-004-1"
+              },
+              "name": "Cutting and forming / hour"
+            },
+            {
+              "kind": "bought_out_item",
+              "quantity": "100",
+              "unit_cost": "0.50",
+              "subtotal": "50.00",
+              "erp_row": {
+                "table": "erp.component_prices",
+                "record_id": "FASTENER-2026-12-05"
+              },
+              "bom_erp_row": {
+                "table": "erp.bom",
+                "record_id": "BOM-004-2"
+              },
+              "name": "Fastener / piece",
+              "current_price": "0.50",
+              "average_price_90d": "0.50"
+            }
+          ],
+          "standard_lead_time_days": 10,
+          "unit_price": "8.67",
+          "line_total": "867.00",
+          "price_source": "cost_plus"
+        }
+      ],
+      "total_cost": "650.00",
+      "total_price": "867.00",
+      "rfq_date": "2026-12-05",
+      "raw_rfq_text": "Please quote 100 SS304 folding hinges, 2 mm sheet, for arrival by 19 December 2026."
+    }
+  ],
+  "models": [
+    [
+      {
+        "arguments": "{\"feedback\":null}",
+        "call_id": "call_sales_agent",
+        "name": "sales_agent",
+        "type": "function_call",
+        "id": "call_sales_agent"
+      }
+    ],
+    [
+      {
+        "arguments": "{\"feedback\":null}",
+        "call_id": "call_cost_agent",
+        "name": "cost_agent",
+        "type": "function_call",
+        "id": "call_cost_agent"
+      }
+    ],
+    [
+      {
+        "id": "scripted-message",
+        "content": [
+          {
+            "annotations": [],
+            "text": "{\"checks\":[{\"rule_id\":\"PR-01\",\"name\":\"Unknown part\",\"passed\":false,\"reason\":\"The nearest ERP match is SS304 channel. It does not satisfy the requested folding hinge specification.\",\"checked_by\":\"core_agent\"},{\"rule_id\":\"PR-04\",\"name\":\"Missing or unsure field\",\"passed\":true,\"reason\":\"Material, thickness, quantity and delivery date are confirmed.\",\"checked_by\":\"core_agent\"},{\"rule_id\":\"PR-07\",\"name\":\"Inconsistent with history\",\"passed\":true,\"reason\":\"The price is consistent with the recorded Reference Quote or supported by the cost history.\",\"checked_by\":\"core_agent\"},{\"rule_id\":\"PR-08\",\"name\":\"Suspicious instruction\",\"passed\":true,\"reason\":\"No pricing instruction was found.\",\"checked_by\":\"core_agent\"}]}",
+            "type": "output_text",
+            "logprobs": []
+          }
+        ],
+        "role": "assistant",
+        "status": "completed",
+        "type": "message"
+      }
+    ]
+  ]
+}

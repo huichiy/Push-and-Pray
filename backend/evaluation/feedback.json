@@ -1,0 +1,28 @@
+[
+  {
+    "case_id": "xyz-rush",
+    "action": "edit",
+    "adjustment": "0.10",
+    "note": "Approve the requested rush delivery with a 10% surcharge on each unit."
+  },
+  {
+    "case_id": "abc-margin-a",
+    "action": "approve",
+    "note": "Approve the existing framework price."
+  },
+  {
+    "case_id": "abc-margin-b",
+    "action": "approve",
+    "note": "Approve the existing framework price."
+  },
+  {
+    "case_id": "abc-margin-c",
+    "action": "approve",
+    "note": "Approve the existing framework price."
+  },
+  {
+    "case_id": "history-gap",
+    "action": "reject",
+    "note": "The difference from the historical price remains unexplained."
+  }
+]

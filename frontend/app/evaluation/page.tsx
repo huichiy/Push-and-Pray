@@ -56,9 +56,42 @@ function DecisionCell({ decision }: { decision: Decision }) {
   );
 }
 
+function RoundChart({ rounds }: { rounds: Round[] }) {
+  const colors = ["#6d7a79", "#17624d"];
+  return (
+    <section className={styles.chart} aria-labelledby="comparison-heading">
+      <h2 id="comparison-heading">Round comparison</h2>
+      <ul className={styles.legend}>
+        {rounds.map((item, i) => <li key={item.round}><i style={{ background: colors[i] }} />Round {item.round}</li>)}
+      </ul>
+      {(Object.keys(metricNames) as (keyof typeof metricNames)[]).map(key => {
+        const count = key === "safety_bypasses";
+        const max = count ? Math.max(1, ...rounds.map(r => r.metrics[key])) : 1;
+        const values = rounds.map(r => count ? String(r.metrics[key]) : percent.format(r.metrics[key]));
+        return (
+          <div className={styles.chartRow} key={key}>
+            <span>{metricNames[key]}{count && " (count)"}</span>
+            <svg role="img" viewBox="0 0 266 40" aria-label={rounds.map((r, i) => `Round ${r.round}: ${values[i]}`).join(", ")}>
+              {rounds.map((r, i) => (
+                <g key={r.round} transform={`translate(0,${i * 20})`}>
+                  <rect width="196" height="12" y="3" rx="2" fill="#edf0ee" />
+                  <rect width={196 * r.metrics[key] / max} height="12" y="3" rx="2" fill={colors[i]} />
+                  <text x="203" y="14" fontSize="13" fill="currentColor">{values[i]}</text>
+                </g>
+              ))}
+            </svg>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 export default function Evaluation() {
-  const [round, setRound] = useState<Round>();
-  const [busy, setBusy] = useState<"load" | "run" | "reset" | null>("load");
+  const [rounds, setRounds] = useState<Round[]>([]);
+  const [selected, setSelected] = useState(1);
+  const round = rounds.find(item => item.round === selected);
+  const [busy, setBusy] = useState<"load" | 1 | 2 | "reset" | null>("load");
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
 
@@ -66,14 +99,18 @@ export default function Evaluation() {
     let active = true;
     request<{ rounds: Round[] }>("results")
       .then(({ rounds }) => {
-        if (active) setRound(rounds.find((item) => item.round === 1));
+        if (active) {
+          const ordered = [...rounds].sort((a, b) => a.round - b.round);
+          setRounds(ordered);
+          setSelected(ordered.at(-1)?.round ?? 1);
+        }
       })
       .catch((error: Error) => { if (active) setError(error.message); })
       .finally(() => { if (active) setBusy(null); });
     return () => { active = false; };
   }, []);
 
-  async function perform(action: "run" | "reset") {
+  async function perform(action: 1 | 2 | "reset") {
     if (action === "reset" && !window.confirm(
       "Clear all app conversations, Reviewer decisions, price choices, Learned Rules and Evaluation results? ERP re-seeding is a separate manual step.",
     )) return;
@@ -81,13 +118,15 @@ export default function Evaluation() {
     setStatus("");
     setError("");
     try {
-      if (action === "run") {
-        const result = await request<Round>("rounds/1/run", "POST");
-        setRound(result);
-        setStatus(`Round 1 complete. Scored ${result.rows.length} cases.`);
+      if (action !== "reset") {
+        const result = await request<Round>(`rounds/${action}/run`, "POST");
+        setRounds(previous => [...previous.filter(item => item.round !== result.round), result].sort((a, b) => a.round - b.round));
+        setSelected(result.round);
+        setStatus(`Round ${result.round} complete. Scored ${result.rows.length} cases.`);
       } else {
         await request("reset", "POST");
-        setRound(undefined);
+        setRounds([]);
+        setSelected(1);
         setStatus("App data cleared. Run the ERP seed script separately if needed.");
       }
     } catch (error) {
@@ -102,11 +141,14 @@ export default function Evaluation() {
       <div className={styles.heading}>
         <div>
           <h1>Evaluation Set</h1>
-          <p>Round 1 · Cold start</p>
+          <p>Cold start and scripted Reviewer feedback</p>
         </div>
         <div className={styles.actions}>
-          <button type="button" disabled={!!busy || !!round} onClick={() => perform("run")}>
-            {busy === "run" ? "Running Round 1…" : "Run Round 1"}
+          <button type="button" disabled={!!busy || rounds.some(item => item.round === 1)} onClick={() => perform(1)}>
+            {busy === 1 ? "Running Round 1…" : "Run Round 1"}
+          </button>
+          <button type="button" disabled={!!busy || !rounds.some(item => item.round === 1) || rounds.some(item => item.round === 2)} onClick={() => perform(2)}>
+            {busy === 2 ? "Running Round 2…" : "Run Round 2"}
           </button>
           <button className={styles.reset} type="button" disabled={!!busy} onClick={() => perform("reset")}>
             {busy === "reset" ? "Resetting…" : "Reset"}
@@ -115,15 +157,20 @@ export default function Evaluation() {
       </div>
       {error && <p role="alert">{error}</p>}
       <p role="status" className={styles.status}>
-        {busy === "load" ? "Loading results…" : busy === "run" ? "Running the Evaluation Set…" : status}
+        {busy === "load" ? "Loading results…" : busy === 1 ? "Running the Evaluation Set…" : busy === 2 ? "Applying Reviewer feedback and running Round 2…" : status}
       </p>
       {round ? (
         <>
+          {rounds.length >= 2 && <RoundChart rounds={rounds} />}
+          <label className={styles.selector}>Results for
+            <select value={selected} onChange={e => setSelected(Number(e.target.value))}>
+              {rounds.map(item => <option key={item.round} value={item.round}>Round {item.round} · {item.round === 1 ? "Cold start" : "After feedback"}</option>)}
+            </select>
+          </label>
           <p className={styles.source}>
             <strong>{round.mode === "replay" ? "Replay mode" : "Live mode"}</strong>
             {" · "}{sourceNames[round.source]}
           </p>
-          <p>Round 1 is complete. Reset to start a fresh run.</p>
           <dl className={styles.metrics}>
             {(Object.keys(metricNames) as (keyof typeof metricNames)[]).map((key) => (
               <div key={key}>
