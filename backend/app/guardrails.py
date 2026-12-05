@@ -185,6 +185,7 @@ def check_guardrails(
     scope: str | None = None,
     *,
     rules: Sequence[Guardrail] = DEFAULT_GUARDRAILS,
+    price_fix_original: DraftQuote | None = None,
 ) -> list[PolicyCheckResult]:
     """Run all Guardrails. PR-02 and PR-06 use Draft Quote totals.
 
@@ -199,6 +200,11 @@ def check_guardrails(
         passed = measurement.value is not None and not COMPARISONS[rule.operator](
             measurement.value, threshold
         )
+        if rule.id == "PR-03" and not passed and measurement.value is not None and price_fix_original is not None:
+            from app.price_fixes import valid_price_fix
+            if valid_price_fix(price_fix_original, draft_quote):
+                passed = True
+                measurement = Measurement(measurement.value, measurement.reason + "; resolved by a capped re-price on recorded current costs")
         results.append(
             PolicyCheckResult(
                 rule_id=rule.id,

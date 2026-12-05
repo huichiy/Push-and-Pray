@@ -107,6 +107,8 @@ def test_sales_provider_failure_only_affects_configured_rfq(
 def test_missing_description_reaches_review_with_no_erp_match(
     rfq, judgement, scripted_model, use_model, monkeypatch
 ):
+    next(c for c in judgement["checks"] if c["rule_id"] == "PR-01")["passed"] = False
+    use_model(scripted_model())
     monkeypatch.setenv("OPENAI_API_KEY", "test-only")
     monkeypatch.setenv("ERP_DATABASE_URL", "postgresql://erp.invalid/quotes")
     monkeypatch.setattr("app.main.received_escalations", [])
@@ -116,8 +118,6 @@ def test_missing_description_reaches_review_with_no_erp_match(
     connection = Mock()
     open_erp = Mock(return_value=nullcontext(PostgresERP(connection)))
     monkeypatch.setattr("app.cost_agent.open_erp", open_erp)
-    next(c for c in judgement["checks"] if c["rule_id"] == "PR-01")["passed"] = False
-    use_model(scripted_model())
 
     response = client.post("/rfq", json=rfq.model_dump())
     assert response.status_code == 202

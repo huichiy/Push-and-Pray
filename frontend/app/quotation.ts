@@ -19,3 +19,11 @@ export type HoldingReply = {
   message: string;
   status_path: string;
 };
+
+export type PriceChoice = {
+  rfq_id: string;
+  status: "price_choice";
+  message: string;
+  proposed_quotation: Quotation;
+  decision_path: string;
+};
