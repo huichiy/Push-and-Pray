@@ -1,5 +1,5 @@
 from contextlib import nullcontext
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, call
 from uuid import UUID
 
 import psycopg
@@ -11,7 +11,10 @@ from openai import OpenAIError
 from app.erp import PostgresERP
 from app.fixtures import fixture_draft_quote
 from app.main import app, get_core_model
+from app.review import ReviewStore
+from app.review_api import get_review_store
 from app.sales_agent import SalesAgent, SalesExtraction, SalesExtractionError, SalesLineItem
+from app.sales_agent_adapter import RealSalesAgent
 
 client = TestClient(app)
 
@@ -77,11 +80,45 @@ def test_escalation_returns_holding_reply_and_is_listed_with_fixtures(
     assert [r["rule_id"] for r in submitted["failed_rules"]] == ["PR-01"]
 
 
-def test_model_unavailable_returns_503(rfq, use_model):
+def test_model_unavailable_prices_routine_rfq_in_safe_mode(rfq, use_model):
     use_model(ScriptedModel([OpenAIError("unavailable")]))
+    response = client.post("/rfq", json=rfq.model_dump())
+    assert response.status_code == 200
+    assert response.json()["total_price"] == "800.00"
+
+
+def test_invalid_judgement_still_returns_503(rfq, use_model, scripted_model, judgement):
+    judgement["checks"].pop()
+    use_model(scripted_model())
     response = client.post("/rfq", json=rfq.model_dump())
     assert response.status_code == 503
     assert response.json()["detail"]
+
+
+def assert_parked(response, rfq):
+    assert response.status_code == 202
+    reply = response.json()
+    assert reply["status"] == "parked" and reply["message"]
+    status = {"status": "parked", "quotation": None}
+    assert client.get(reply["status_path"]).json() == status
+    token = reply["status_path"].split("/")[-1]
+    assert token != reply["rfq_id"]
+    reopened = ReviewStore(get_review_store().path)
+    assert reopened.customer_status(token) == status
+    with reopened.connect() as db:
+        row = db.execute("SELECT * FROM parked_rfqs WHERE rfq_id=?", (reply["rfq_id"],)).fetchone()
+    assert type(rfq).model_validate_json(row["request"]) == rfq
+    assert row["reason"] and row["created_at"]
+    assert reply["rfq_id"] not in [e["rfq_id"] for e in client.get("/escalations").json()]
+
+
+def test_all_models_simulated_unavailable_parks_without_provider_calls(rfq, monkeypatch):
+    monkeypatch.setenv("SIMULATE_MODEL_429", "all")
+    extract = AsyncMock(side_effect=AssertionError("unexpected provider call"))
+    monkeypatch.setattr(SalesAgent, "extract", extract)
+    response = client.post("/rfq", json=rfq.model_dump())
+    assert_parked(response, rfq)
+    extract.assert_not_awaited()
 
 
 @pytest.mark.parametrize("configured", [False, True], ids=["stub", "real"])
@@ -91,14 +128,14 @@ def test_sales_provider_failure_only_affects_configured_rfq(
     use_model(scripted_model())
     if configured:
         monkeypatch.setenv("OPENAI_API_KEY", "test-only")
+        monkeypatch.setattr("app.main.RealSalesAgent", lambda: RealSalesAgent(retry_delays=(0, 0)))
     extract = AsyncMock(side_effect=SalesExtractionError("Sales provider unavailable"))
     monkeypatch.setattr(SalesAgent, "extract", extract)
 
     response = client.post("/rfq", json=rfq.model_dump())
     if configured:
-        extract.assert_awaited_once_with(rfq, None)
-        assert response.status_code == 503
-        assert response.json() == {"detail": "We couldn't complete your RFQ review. Please try again."}
+        assert extract.await_args_list == [call(rfq, None)] * 3
+        assert_parked(response, rfq)
     else:
         extract.assert_not_awaited()
         assert response.status_code == 200
@@ -142,8 +179,7 @@ def test_rfq_uses_erp_only_when_configured(rfq, scripted_model, use_model, monke
     response = client.post("/rfq", json=rfq.model_dump())
     if configured:
         cost.assert_called_once()
-        assert response.status_code == 503
-        assert response.json() == {"detail": "We couldn't complete your RFQ review. Please try again."}
+        assert_parked(response, rfq)
     else:
         cost.assert_not_called()
         assert response.status_code == 200

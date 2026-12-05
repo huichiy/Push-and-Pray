@@ -15,7 +15,7 @@ export type Quotation = {
 
 export type HoldingReply = {
   rfq_id: string;
-  status: "escalated";
+  status: "escalated" | "parked";
   message: string;
   status_path: string;
 };

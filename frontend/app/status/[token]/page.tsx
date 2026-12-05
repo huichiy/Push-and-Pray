@@ -43,6 +43,8 @@ export default async function Status({
           Our team is reviewing your request. Please check back here for the
           outcome.
         </p>
+      ) : result.status === "parked" ? (
+        <p>Your request is saved. Please check back here for an update.</p>
       ) : result.status === "rejected" ? (
         <p>We’re unable to provide a Quotation for this request.</p>
       ) : (

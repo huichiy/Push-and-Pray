@@ -12,6 +12,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, model_validator
 
 from app.contracts import Escalation, NonBlank, Quotation
+from app.parked import create_parked_table
 
 
 class ReviewDecision(BaseModel):
@@ -31,6 +32,7 @@ class ReviewStore:
     def __init__(self, path: str | Path):
         self.path = str(path)
         with self.connect() as db:
+            create_parked_table(db)
             db.execute("""CREATE TABLE IF NOT EXISTS reviews (
                 rfq_id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL,
                 escalation TEXT NOT NULL, decision TEXT, quotation TEXT)""")
@@ -101,6 +103,8 @@ class ReviewStore:
     def customer_status(self, token: str):
         with self.connect() as db:
             row = db.execute("SELECT escalation, quotation FROM reviews WHERE token = ?", (token,)).fetchone()
+            if row is None and db.execute("SELECT 1 FROM parked_rfqs WHERE token = ?", (token,)).fetchone():
+                return {"status": "parked", "quotation": None}
         if row is None:
             raise KeyError(token)
         escalation = Escalation.model_validate_json(row["escalation"])
