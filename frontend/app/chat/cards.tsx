@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { PriceChoice, Quotation } from "../quotation";
+import type { PriceChoice, PriceChoiceAction, Quotation } from "../quotation";
 import type { ExtractedField, Extraction } from "./types";
 
 // Fields below this confidence are unconfirmed for the Clarification (README, issue #9).
@@ -36,18 +36,23 @@ export function QuotationCard({ quotation, proposed = false }: { quotation: Quot
 export function PriceChoiceCard({ choice, busy, onChoose }: {
   choice: PriceChoice;
   busy: boolean;
-  onChoose: (choice: PriceChoice, action: "accept" | "decline") => void;
+  onChoose: (choice: PriceChoice, action: PriceChoiceAction) => void;
 }) {
+  const labels: Record<PriceChoiceAction, string> = {
+    accept: choice.standard_lead_time ? "Accept rush delivery" : "Accept revised price",
+    standard: "Choose standard lead time",
+    decline: "Decline and request review",
+  };
   return (
     <div className="choice">
       <QuotationCard quotation={choice.proposed_quotation} proposed />
       <div className="choice-actions">
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => onChoose(choice, "accept")}>
-          Accept revised price
-        </button>
-        <button type="button" className="btn btn-outline" disabled={busy} onClick={() => onChoose(choice, "decline")}>
-          Decline and request review
-        </button>
+        {(choice.actions ?? ["accept", "decline"]).map((action, index) => (
+          <button key={action} type="button" className={index === 0 ? "btn btn-primary" : "btn btn-outline"}
+            disabled={busy} onClick={() => onChoose(choice, action)}>
+            {labels[action]}
+          </button>
+        ))}
       </div>
     </div>
   );
