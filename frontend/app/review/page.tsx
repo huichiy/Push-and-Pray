@@ -48,9 +48,7 @@ function RuleResults({ rules, failed = false }: { rules: PolicyCheckResult[]; fa
   return (
     <ul className={failed ? "failed-rules" : undefined}>
       {rules.map((rule) => (
-        <li key={rule.rule_id}>
-          <strong>{rule.rule_id} {rule.name}</strong>: {rule.reason}
-        </li>
+        <li key={rule.rule_id}>{`${rule.rule_id} ${rule.name}: ${rule.reason}`}</li>
       ))}
     </ul>
   );
