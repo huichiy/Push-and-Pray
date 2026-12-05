@@ -1,8 +1,8 @@
 "use client";
 
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, Fragment, useEffect, useRef, useState } from "react";
 import { backendUrl } from "./backend";
-import type { HoldingReply, PriceChoice, Quotation } from "./quotation";
+import type { HoldingReply, PriceChoice, PriceChoiceAction, Quotation } from "./quotation";
 
 type ExtractedField<T> = { value: T | null; confidence: number };
 
@@ -159,7 +159,7 @@ export default function Home() {
     }
   }
 
-  async function choosePrice(choice: PriceChoice, action: "accept" | "decline") {
+  async function choosePrice(choice: PriceChoice, action: PriceChoiceAction) {
     setSending(true);
     setError("");
     try {
@@ -266,13 +266,19 @@ export default function Home() {
 function PriceChoices({ choice, sending, onChoose }: {
   choice: PriceChoice;
   sending: boolean;
-  onChoose: (choice: PriceChoice, action: "accept" | "decline") => void;
+  onChoose: (choice: PriceChoice, action: PriceChoiceAction) => void;
 }) {
   return (
     <div>
-      <QuotationCard quotation={choice.proposed_quotation} proposed />
-      <button disabled={sending} onClick={() => onChoose(choice, "accept")}>Accept revised price</button>{" "}
-      <button disabled={sending} onClick={() => onChoose(choice, "decline")}>Decline and request review</button>
+      {choice.actions.map((action) => (
+        <Fragment key={action}>
+          {action === "accept" && <QuotationCard quotation={choice.proposed_quotation} proposed />}
+          <button disabled={sending} onClick={() => onChoose(choice, action)}>
+            {action === "standard" ? "Choose standard lead time" : action === "decline"
+              ? "Decline and request review" : choice.standard_lead_time ? "Accept rush delivery" : "Accept revised price"}
+          </button>{" "}
+        </Fragment>
+      ))}
     </div>
   );
 }

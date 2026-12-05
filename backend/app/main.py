@@ -14,6 +14,7 @@ from app.conversation_api import router as conversation_router
 from app.core_agent import CoreAgentError, resolve_price_fix, run_core_agent
 from app.price_fixes import PriceFixProposal
 from app.erp_cost_agent import ERPCostAgent
+from app.evaluation import router as evaluation_router
 from app.fixtures import fixture_guardrail_draft_quotes
 from app.guardrails import check_guardrails
 from app.sales_agent import SalesAgent, SalesExtraction, SalesExtractionError
@@ -27,6 +28,7 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 app = FastAPI(title="Push-and-Pray")
 app.include_router(review_router)
 app.include_router(conversation_router)
+app.include_router(evaluation_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
@@ -48,9 +50,6 @@ async def extract_rfq(request: RFQRequest) -> SalesExtraction:
         raise HTTPException(503, "RFQ extraction is temporarily unavailable.") from exc
 
 
-received_escalations: list[Escalation] = []
-
-
 @app.post("/rfq", response_model=Quotation | PriceChoice, responses={202: {"model": HoldingReply}})
 async def submit_rfq(
     request: RFQRequest, model: Annotated[Model | None, Depends(get_core_model)]
@@ -64,12 +63,10 @@ async def submit_rfq(
     except CoreAgentError as exc:
         raise HTTPException(503, "We couldn't complete your RFQ review. Please try again.") from exc
     if isinstance(result.decision, PriceFixProposal):
-        token = get_review_store().register_price_choice(result.decision)
-        return PriceChoice(rfq_id=result.decision.candidate.rfq_id,
-                           proposed_quotation=Quotation.from_draft_quote(result.decision.candidate),
-                           decision_path=f"/rfq/price-choices/{token}")
+        store = get_review_store()
+        token = store.register_price_choice(result.decision)
+        return store.price_choice_reply(result.decision, token)
     if isinstance(result.decision, Escalation):
-        received_escalations.append(result.decision)
         token = get_review_store().register(result.decision)
         reply = HoldingReply(rfq_id=result.decision.rfq_id, status_path=f"/status/{token}")
         return JSONResponse(reply.model_dump(), status_code=202)
@@ -82,8 +79,12 @@ async def choose_price(token: str, request: PriceChoiceDecision,
     store = get_review_store()
     try:
         proposal = store.price_choice(token)
-        decision = await resolve_price_fix(proposal, accept=request.action == "accept", model=model)
-        status_token = store.finish_price_choice(token, decision)
+        if request.action == "standard" and not proposal.offers_standard_lead_time:
+            raise HTTPException(422, "Standard lead time was not offered for this RFQ.")
+        decision = await resolve_price_fix(
+            proposal, accept=request.action == "accept", standard=request.action == "standard", model=model,
+        )
+        status_token = store.finish_price_choice(token, decision, action=request.action)
     except KeyError:
         raise HTTPException(404, "Price choice not found") from None
     except FileExistsError as exc:
@@ -114,6 +115,6 @@ def list_escalations() -> list[Escalation]:
                 )
             )
     store = get_review_store()
-    for escalation in escalations + received_escalations:
+    for escalation in escalations:
         store.register(escalation)
     return store.all()
