@@ -148,11 +148,7 @@ def _public_reply(conversation: Conversation) -> ConversationReply:
         token = store.register_price_choice(conversation.price_proposal, token=conversation.price_choice_token)
         decision = store.price_choice_result(token)
         if decision is None:
-            decision = PriceChoice(
-                rfq_id=conversation.rfq_id,
-                proposed_quotation=Quotation.from_draft_quote(conversation.price_proposal.candidate),
-                decision_path=f"/rfq/price-choices/{token}",
-            )
+            decision = store.price_choice_reply(conversation.price_proposal, token)
     if isinstance(decision, Escalation):
         token = get_review_store().register(decision)
         decision = HoldingReply(rfq_id=decision.rfq_id, status_path=f"/status/{token}")

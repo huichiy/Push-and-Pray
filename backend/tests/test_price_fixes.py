@@ -1,4 +1,6 @@
 import asyncio
+import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 from decimal import Decimal
 from unittest.mock import AsyncMock
@@ -143,7 +145,7 @@ def test_concurrent_choices_have_one_winner(spike):
     token = store.register_price_choice(proposal)
     def finish(_):
         try:
-            store.finish_price_choice(token, proposal.original)
+            store.finish_price_choice(token, proposal.original, action="decline")
             return True
         except FileExistsError:
             return False
@@ -210,3 +212,70 @@ def test_conversation_can_resume_a_price_choice_and_see_its_result(rfq, spike, s
             assert resumed["status_url"] == result.json()["status_path"]
             assert client.get(resumed["status_url"]).json() == {"status": "pending", "quotation": None}
         assert "price_choice" not in resumed
+
+
+def test_returning_customer_sees_their_latest_choice_first(rfq, spike, scripted_model, monkeypatch, tmp_path):
+    from app.review_api import get_review_store
+
+    monkeypatch.setenv("CONVERSATION_DB_PATH", str(tmp_path / "conversation.sqlite3"))
+
+    async def price_spike(self, *, rfq_id, customer, **kwargs):
+        return spike.model_copy(update={"rfq_id": rfq_id, "customer": customer})
+
+    monkeypatch.setattr(StubCostAgent, "build_draft_quote", price_spike)
+    contact = rfq.model_dump()
+
+    with TestClient(app) as client:
+        def start(**overrides):
+            monkeypatch.setitem(app.dependency_overrides, get_core_model, lambda: scripted_model())
+            response = client.post("/conversation", json={**contact, **overrides})
+            assert response.status_code == 200
+            return response.json()
+
+        first = start(browser_key="a" * 64)["price_choice"]
+        assert first["actions"] == ["accept", "decline"]
+        assert client.post(first["decision_path"], json={"action": "decline"}).status_code == 202
+        assert client.post(first["decision_path"], json={"action": "accept"}).status_code == 409
+
+        monkeypatch.setattr("app.review_api._store", ReviewStore(get_review_store().path))
+        returning = start(customer_email=rfq.customer_email.upper(), browser_key="b" * 64)
+        offer = returning["price_choice"]
+        assert offer["actions"] == ["decline", "accept"]
+        assert "Last time you asked our team to review" in returning["message"]
+        assert offer["proposed_quotation"]["total_price"] == first["proposed_quotation"]["total_price"]
+
+        path = "/conversation/" + returning["status_url"].split("#rfq=", 1)[1]
+        assert client.get(path).json()["price_choice"] == offer
+        other = start(customer_email="other@example.com", browser_key="b" * 64)["price_choice"]
+        assert other["actions"] == ["accept", "decline"]
+        assert "Last time" not in other["message"]
+
+        monkeypatch.setitem(app.dependency_overrides, get_core_model, lambda: scripted_model(calls=()))
+        assert client.post(offer["decision_path"], json={"action": "accept"}).status_code == 200
+        latest = start()["price_choice"]
+        assert latest["actions"] == ["accept", "decline"]
+        assert "Last time you chose the revised price" in latest["message"]
+
+        direct = client.post("/rfq", json=contact).json()
+        assert direct["actions"] == latest["actions"]
+        assert direct["message"] == latest["message"]
+
+
+def test_price_choice_history_survives_upgrading_an_existing_store(spike, tmp_path):
+    path = tmp_path / "legacy.sqlite3"
+    proposal = proposal_for(spike)
+    declined = asyncio.run(resolve_price_fix(proposal, accept=False))
+    accepted = Quotation.from_draft_quote(proposal.candidate)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE price_choices (token TEXT PRIMARY KEY, proposal TEXT NOT NULL, decision TEXT)")
+        db.executemany("INSERT INTO price_choices VALUES (?, ?, ?)", [
+            ("accepted", proposal.model_dump_json(), accepted.model_dump_json()),
+            ("declined", proposal.model_dump_json(), declined.model_dump_json()),
+            ("pending", proposal.model_dump_json(), None),
+        ])
+
+    store = ReviewStore(path)
+    assert store.price_choice_reply(proposal, "pending").actions == ("decline", "accept")
+    assert store.price_choice_result("accepted") == accepted
+    assert store.price_choice_result("declined") == declined
+    assert store.price_choice("pending") == proposal
