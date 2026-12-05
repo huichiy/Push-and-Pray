@@ -1,22 +1,28 @@
 import json
 import os
+from contextvars import ContextVar
 from decimal import Decimal, ROUND_CEILING
 from pathlib import Path
 
 import psycopg
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from psycopg import sql
 
-from app.contracts import Escalation
+from app.contracts import Escalation, Quotation
 from app.erp import open_erp
+from app.notifications import notify_decision
+from app.learning import LearnedPanelItem, LearnedRule, TrustThreshold
 from app.review import ReviewDecision, ReviewStore
 
 router = APIRouter()
 _store = None
+evaluation_store = ContextVar[ReviewStore | None]("evaluation_store", default=None)
 
 
 def get_review_store() -> ReviewStore:
     global _store
+    if (staged := evaluation_store.get()) is not None:
+        return staged
     if _store is None:
         _store = ReviewStore(os.getenv("REVIEW_DATABASE_PATH", str(Path(__file__).resolve().parents[1] / "reviews.sqlite3")))
     return _store
@@ -27,6 +33,32 @@ def row_or_404(rfq_id):
         return get_review_store().get(rfq_id)
     except KeyError:
         raise HTTPException(404, "Escalation not found") from None
+
+
+@router.get("/learned")
+def learned_panel() -> list[LearnedPanelItem]:
+    return get_review_store().learned_panel()
+
+
+@router.get("/learned/trust-thresholds")
+def trust_thresholds() -> list[TrustThreshold]:
+    return get_review_store().trust_panel()
+
+
+@router.post("/learned/trust-thresholds/{threshold_id}/undo")
+def undo_trust_threshold(threshold_id: int) -> TrustThreshold:
+    try:
+        return get_review_store().undo_trust_threshold(threshold_id)
+    except KeyError:
+        raise HTTPException(404, "Trust Threshold not found") from None
+
+
+@router.post("/learned/{rule_id}/undo")
+def undo_learned_rule(rule_id: int) -> LearnedRule:
+    try:
+        return get_review_store().undo_learned_rule(rule_id)
+    except KeyError:
+        raise HTTPException(404, "Learned Rule not found") from None
 
 
 def evidence_refs(value):
@@ -123,15 +155,18 @@ def report(rfq_id: str):
 
 
 @router.post("/escalations/{rfq_id}/decision")
-def decide(rfq_id: str, decision: ReviewDecision):
+def decide(rfq_id: str, decision: ReviewDecision, background: BackgroundTasks):
+    store = get_review_store()
     try:
-        get_review_store().decide(rfq_id, decision)
+        store.decide(rfq_id, decision)
     except KeyError:
         raise HTTPException(404, "Escalation not found") from None
     except FileExistsError as exc:
         raise HTTPException(409, str(exc)) from None
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
+    if decision.action != "reject" and evaluation_store.get() is None:
+        notify_decision(background, Quotation.model_validate_json(store.get(rfq_id)["quotation"]))
     return report(rfq_id)
 
 

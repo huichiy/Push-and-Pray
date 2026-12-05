@@ -1,6 +1,7 @@
 "use client";
 import { type FormEvent, useEffect, useState } from "react";
 import { backendUrl } from "../backend";
+import LearnedPanel from "./learned-panel";
 
 type Ref = { table: string; record_id: string };
 type Rule = { rule_id: string; name: string; reason: string };
@@ -67,8 +68,10 @@ type Report = {
 export default function ReviewWorkspace() {
   const [entries, setEntries] = useState<Entry[]>();
   const [selected, setSelected] = useState<string>();
+  const [learnedRevision, setLearnedRevision] = useState(0);
   const [error, setError] = useState("");
   useEffect(() => {
+    setSelected(new URLSearchParams(window.location.search).get("rfq") || undefined);
     fetch(`${backendUrl}/escalations`, { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error("Escalations could not be loaded.");
@@ -82,22 +85,27 @@ export default function ReviewWorkspace() {
       <p>
         Inspect the evidence, then approve, edit the price, or decline the RFQ.
       </p>
+      <LearnedPanel key={learnedRevision} />
       {error && <p role="alert">{error}</p>}
       {!entries && !error && <p>Loading…</p>}
       {entries?.length === 0 && <p>No Escalations to review.</p>}
       {selected ? (
         <>
-          <button onClick={() => setSelected(undefined)}>Back to list</button>
+          <button onClick={() => {
+            window.history.replaceState(null, "", "/review");
+            setSelected(undefined);
+          }}>Back to list</button>
           <ReportView
             key={selected}
             id={selected}
-            onDecision={(entry) =>
+            onDecision={(entry) => {
+              setLearnedRevision(value => value + 1);
               setEntries((previous) =>
                 previous?.map((item) =>
                   item.rfq_id === entry.rfq_id ? entry : item,
                 ),
-              )
-            }
+              );
+            }}
           />
         </>
       ) : (
@@ -145,6 +153,11 @@ function ReportView({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [evidence, setEvidence] = useState("");
+  useEffect(() => {
+    if (report && window.location.hash === "#decision-log") {
+      document.getElementById("decision-log")?.scrollIntoView();
+    }
+  }, [report]);
   useEffect(() => {
     fetch(endpoint, { cache: "no-store" })
       .then(async (response) => {
@@ -464,7 +477,7 @@ function ReportView({
         )}
       </section>
       <section>
-        <h3>ER-7 · Decision log</h3>
+        <h3 id="decision-log">ER-7 · Decision log</h3>
         {report.decisions.length ? (
           report.decisions.map((log) => (
             <div key={log.decided_at}>

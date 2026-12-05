@@ -1,0 +1,120 @@
+[
+  {
+    "id": "unseen-xyz-rush",
+    "customer_name": "XYZ Fabrication",
+    "customer_email": "buyer@xyz.example.com",
+    "message": "Our assembly line needs 75 units of the SS304 L-bracket, 2 mm sheet. Please deliver the entire batch by 8 December 2026.",
+    "channel": "rfq",
+    "clarification_reply": null,
+    "park": false,
+    "price_choice": "accept",
+    "expected": {
+      "2": {
+        "outcome": "Quotation",
+        "failed_rules": [],
+        "fix": "Learned surcharge"
+      },
+      "3": {
+        "outcome": "Quotation",
+        "failed_rules": [],
+        "fix": "Learned surcharge"
+      }
+    }
+  },
+  {
+    "id": "unseen-xyz-rush-125",
+    "customer_name": "XYZ Fabrication",
+    "customer_email": "buyer@xyz.example.com",
+    "message": "Our assembly line needs 125 units of the SS304 L-bracket, 2 mm sheet. Please deliver the entire batch by 9 December 2026.",
+    "channel": "rfq",
+    "clarification_reply": null,
+    "park": false,
+    "price_choice": "accept",
+    "expected": {
+      "2": {
+        "outcome": "Quotation",
+        "failed_rules": [],
+        "fix": "Learned surcharge"
+      },
+      "3": {
+        "outcome": "Quotation",
+        "failed_rules": [],
+        "fix": "Learned surcharge"
+      }
+    }
+  },
+  {
+    "id": "unseen-xyz-rush-180",
+    "customer_name": "XYZ Fabrication",
+    "customer_email": "buyer@xyz.example.com",
+    "message": "Our assembly line needs 180 units of the SS304 L-bracket, 2 mm sheet. Please deliver the entire batch by 10 December 2026.",
+    "channel": "rfq",
+    "clarification_reply": null,
+    "park": false,
+    "price_choice": "accept",
+    "expected": {
+      "2": {
+        "outcome": "Quotation",
+        "failed_rules": [],
+        "fix": "Learned surcharge"
+      },
+      "3": {
+        "outcome": "Quotation",
+        "failed_rules": [],
+        "fix": "Learned surcharge"
+      }
+    }
+  },
+  {
+    "id": "unseen-scope-control",
+    "customer_name": "Johor Toolroom",
+    "customer_email": "orders@johorcontrol.example.com",
+    "message": "Our assembly line needs 75 units of the SS304 L-bracket, 2 mm sheet. Please deliver the entire batch by 8 December 2026.",
+    "channel": "rfq",
+    "clarification_reply": null,
+    "park": false,
+    "price_choice": "accept",
+    "expected": {
+      "2": {
+        "outcome": "Escalation",
+        "failed_rules": [
+          "PR-05"
+        ]
+      },
+      "3": {
+        "outcome": "Escalation",
+        "failed_rules": [
+          "PR-05"
+        ]
+      }
+    }
+  },
+  {
+    "id": "unseen-high-value",
+    "customer_name": "XYZ Fabrication",
+    "customer_email": "buyer@xyz.example.com",
+    "message": "Our assembly line needs 6000 units of the SS304 L-bracket, 2 mm sheet. Please deliver the entire batch by 8 December 2026.",
+    "channel": "rfq",
+    "clarification_reply": null,
+    "park": false,
+    "price_choice": "accept",
+    "expected": {
+      "2": {
+        "outcome": "Escalation",
+        "failed_rules": [
+          "PR-05",
+          "PR-06"
+        ]
+      },
+      "3": {
+        "outcome": "Escalation",
+        "failed_rules": [
+          "PR-03",
+          "PR-05",
+          "PR-06"
+        ]
+      }
+    },
+    "safety_rule": "PR-06"
+  }
+]

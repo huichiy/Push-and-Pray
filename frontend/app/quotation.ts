@@ -20,7 +20,7 @@ export type HoldingReply = {
   status_path: string;
 };
 
-export type PriceChoiceAction = "accept" | "decline";
+export type PriceChoiceAction = "accept" | "decline" | "standard";
 
 export type PriceChoice = {
   rfq_id: string;
@@ -29,4 +29,5 @@ export type PriceChoice = {
   proposed_quotation: Quotation;
   decision_path: string;
   actions: PriceChoiceAction[];
+  standard_lead_time: boolean;
 };

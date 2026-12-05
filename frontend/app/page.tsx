@@ -274,7 +274,8 @@ function PriceChoices({ choice, sending, onChoose }: {
         <Fragment key={action}>
           {action === "accept" && <QuotationCard quotation={choice.proposed_quotation} proposed />}
           <button disabled={sending} onClick={() => onChoose(choice, action)}>
-            {action === "accept" ? "Accept revised price" : "Decline and request review"}
+            {action === "standard" ? "Choose standard lead time" : action === "decline"
+              ? "Decline and request review" : choice.standard_lead_time ? "Accept rush delivery" : "Accept revised price"}
           </button>{" "}
         </Fragment>
       ))}

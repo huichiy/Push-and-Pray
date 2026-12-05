@@ -104,6 +104,28 @@ button:disabled {
   margin-top: 1rem;
 }
 
+.learned-panel {
+  margin: 1.5rem 0;
+  padding: 1rem;
+  background: #eef5f1;
+  border: 1px solid #c3d8cc;
+  border-radius: 0.5rem;
+}
+.learned-panel h2 { margin-bottom: 0.6rem; }
+.learned-panel p { margin: 0.4rem 0; }
+.learned-panel ul { list-style: none; padding: 0; margin: 0; }
+.learned-panel li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-top: 1px solid #c3d8cc;
+  padding-top: 0.75rem;
+  margin-top: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.learned-panel li p { font-size: 0.9rem; }
+
 .extracted-fields {
   display: grid;
   gap: 0.5rem;

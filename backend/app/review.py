@@ -11,7 +11,11 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, TypeAdapter, model_validator
 
-from app.contracts import Escalation, NonBlank, Quotation
+from app.contracts import DraftQuote, Escalation, NonBlank, Quotation
+from app.learning import (
+    LearnedPanelItem, LearnedRule, TrustThreshold, active_rules, create_learned_rules_table, create_trust_tables,
+    mark_rules_fired, part_family, record_reviewer_edit, record_trust_decision,
+)
 from app.price_fixes import PRICE_FIX_DECLINED, PriceFixProposal
 from app.rfq_responses import PriceChoice, PriceChoiceAction
 
@@ -36,6 +40,8 @@ class ReviewStore:
         self.path = str(path)
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            create_learned_rules_table(db)
+            create_trust_tables(db)
             db.execute("""CREATE TABLE IF NOT EXISTS reviews (
                 rfq_id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL,
                 escalation TEXT NOT NULL, decision TEXT, quotation TEXT)""")
@@ -72,7 +78,13 @@ class ReviewStore:
                 (quotation.customer.email.casefold(), token),
             ).fetchone()
         preferred_action = previous["action"] if previous is not None else None
-        return PriceChoice.for_quotation(quotation, token, preferred_action)
+        choice = PriceChoice.for_quotation(quotation, token, preferred_action)
+        if proposal.learned_rules:
+            choice.message = proposal.customer_message
+            if proposal.offers_standard_lead_time:
+                choice.actions = ("accept", "standard", "decline")
+                choice.standard_lead_time = True
+        return choice
 
     def register_price_choice(self, proposal: PriceFixProposal, *, token: str | None = None) -> str:
         token = token or secrets.token_urlsafe(32)
@@ -107,7 +119,8 @@ class ReviewStore:
                                  (decision.model_dump_json(), token))
             if updated.rowcount != 1:
                 raise FileExistsError("This price choice has already been decided")
-            self._record_price_pick(db, token, decision, action)
+            if action != "standard":
+                self._record_price_pick(db, token, decision, action)
             if isinstance(decision, Escalation):
                 status_token = secrets.token_urlsafe(32)
                 db.execute("INSERT INTO reviews VALUES (?, ?, ?, NULL, NULL)",
@@ -141,6 +154,60 @@ class ReviewStore:
         with self.connect() as db:
             return [Escalation.model_validate_json(row[0]) for row in db.execute("SELECT escalation FROM reviews ORDER BY rowid")]
 
+    def active_learned_rules(self, draft: DraftQuote, failed_ids: set[str]) -> list[LearnedRule]:
+        with self.connect() as db:
+            return active_rules(db, draft, failed_ids)
+
+    def mark_learned_rules_fired(self, rule_ids: set[int]) -> bool:
+        with self.connect() as db:
+            return mark_rules_fired(db, rule_ids)
+
+    def learned_panel(self) -> list[LearnedPanelItem]:
+        with self.connect() as db:
+            rows = db.execute("""SELECT rule.*,
+                       json_extract(review.escalation, '$.draft_quote.customer.name') AS customer_name
+                       FROM learned_rules AS rule
+                       LEFT JOIN reviews AS review ON review.rfq_id = rule.source_rfq_id
+                       WHERE rule.undone_at IS NULL ORDER BY rule.id DESC""")
+            return [LearnedPanelItem.model_validate(dict(row)) for row in rows]
+
+    def trust_panel(self) -> list[TrustThreshold]:
+        with self.connect() as db:
+            rows = db.execute("SELECT * FROM trust_thresholds WHERE undone_at IS NULL ORDER BY id DESC")
+            return [TrustThreshold.from_row(row) for row in rows]
+
+    def trust_thresholds(self, draft: DraftQuote) -> list[TrustThreshold]:
+        families = {part_family(line.part_match) for line in draft.line_items if line.part_match}
+        with self.connect() as db:
+            rows = db.execute("SELECT * FROM trust_thresholds WHERE customer_email=? AND undone_at IS NULL",
+                              (draft.customer.email.casefold(),))
+            return [TrustThreshold.from_row(row) for row in rows if row["part_family"] in families]
+
+    def mark_trust_thresholds_fired(self, ids: set[int]) -> bool:
+        with self.connect() as db:
+            return mark_rules_fired(db, ids, trust=True)
+
+    def undo_trust_threshold(self, item_id: int) -> TrustThreshold:
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM trust_thresholds WHERE id=?", (item_id,)).fetchone()
+            if row is None:
+                raise KeyError(item_id)
+            if row["undone_at"] is None:
+                db.execute("DELETE FROM trust_approvals WHERE customer_email=? AND rule_id=? AND part_family=?",
+                           (row["customer_email"], row["rule_id"], row["part_family"]))
+                row = db.execute("UPDATE trust_thresholds SET undone_at=? WHERE id=? RETURNING *",
+                                 (datetime.now(UTC).isoformat(), item_id)).fetchone()
+            return TrustThreshold.from_row(row)
+
+    def undo_learned_rule(self, rule_id: int) -> LearnedRule:
+        with self.connect() as db:
+            row = db.execute("""UPDATE learned_rules SET undone_at = COALESCE(undone_at, ?)
+                                WHERE id = ? RETURNING *""", (datetime.now(UTC).isoformat(), rule_id)).fetchone()
+            if row is None:
+                raise KeyError(rule_id)
+            return LearnedRule.model_validate(dict(row))
+
     def decide(self, rfq_id: str, decision: ReviewDecision):
         with self.connect() as db:
             # Serialize decisions, including submissions from separate workers.
@@ -173,6 +240,9 @@ class ReviewStore:
             log = {**decision.model_dump(mode="json"), "decided_at": datetime.now(UTC).isoformat(),
                    "before_price": str(before) if before is not None else None,
                    "after_price": str(draft.total_price) if quotation else None}
+            if decision.action == "edit":
+                record_reviewer_edit(db, escalation, decision.unit_prices, log["decided_at"])
+            record_trust_decision(db, escalation, decision.action, log["decided_at"])
             db.execute("UPDATE reviews SET escalation = ?, decision = ?, quotation = ? WHERE rfq_id = ?",
                        (escalation.model_dump_json(), json.dumps(log), quotation.model_dump_json() if quotation else None, rfq_id))
         return log

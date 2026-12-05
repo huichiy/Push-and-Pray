@@ -1,0 +1,112 @@
+:global(main):has(> .page),
+:global(body):has(.page) > :global(header) {
+  width: min(70rem, calc(100% - 2rem));
+}
+
+.heading, .actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.heading {
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  margin-block: 0.5rem 1.75rem;
+}
+
+.heading h1, .heading p {
+  margin: 0;
+}
+
+.heading p, .source, .page small {
+  color: #456158;
+}
+
+.reset {
+  color: #21594b;
+  background: white;
+  border: 1px solid #aebfb7;
+}
+
+.status:empty {
+  margin: 0;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.6rem;
+  margin: 0.75rem 0 2rem;
+}
+
+.metrics > div {
+  background: white;
+  padding: 1rem;
+  border: 1px solid #ccd7d2;
+  border-radius: 0.5rem;
+}
+
+.metrics dt {
+  font-size: 0.875rem;
+}
+
+.metrics dd {
+  margin: 0.5rem 0 0;
+  font-size: 1.65rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.tableScroll {
+  overflow-x: auto;
+  background: white;
+  border: 1px solid #ccd7d2;
+  border-radius: 0.5rem;
+}
+
+.page table {
+  min-width: 34rem;
+}
+
+.page thead {
+  background: #eaf0ed;
+}
+
+.page th, .page td {
+  padding: 0.8rem;
+  vertical-align: top;
+}
+
+.page small {
+  display: block;
+  font-weight: normal;
+  margin-top: 0.25rem;
+}
+
+.page summary {
+  cursor: pointer;
+}
+
+.page details p {
+  max-width: 28rem;
+  margin: 0.5rem 0;
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+
+.match { color: #21594b; }
+.failure, .failure small { color: #9d2121; }
+.chart { margin: 1.5rem 0; padding: 1rem; border: 1px solid #c8d5ce; border-radius: .5rem; background: #fff; }
+.chart h2 { margin: 0; }
+.legend { display: flex; gap: 1rem; margin: .65rem 0 1rem; padding: 0; list-style: none; }
+.legend li { display: inline-flex; align-items: center; gap: .4rem; font-size: .88rem; }
+.legend i { width: .85rem; height: .6rem; border-radius: 2px; }
+.chartRow { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(0, 2fr); align-items: center; column-gap: .75rem; margin: .35rem 0; }
+.chartRow svg { width: 100%; max-height: 3.2rem; }
+.selector { max-width: 18rem; margin-block: 1rem; }
+@media (max-width: 420px) {
+  .chartRow { grid-template-columns: 1fr; }
+  .chartRow svg { max-width: 19rem; }
+}

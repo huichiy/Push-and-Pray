@@ -58,9 +58,8 @@ def test_submit_rfq_returns_only_customer_facing_quotation(rfq, scripted_model, 
 
 
 def test_escalation_returns_holding_reply_and_is_listed_with_fixtures(
-    rfq, judgement, scripted_model, use_model, monkeypatch
+    rfq, judgement, scripted_model, use_model
 ):
-    monkeypatch.setattr("app.main.received_escalations", [])
     before = client.get("/escalations").json()
     judgement["checks"][0]["passed"] = False
     use_model(scripted_model())
@@ -111,7 +110,6 @@ def test_missing_description_reaches_review_with_no_erp_match(
     use_model(scripted_model())
     monkeypatch.setenv("OPENAI_API_KEY", "test-only")
     monkeypatch.setenv("ERP_DATABASE_URL", "postgresql://erp.invalid/quotes")
-    monkeypatch.setattr("app.main.received_escalations", [])
     fields = fixture_draft_quote().line_items[0].extracted
     line = SalesLineItem(description=None, description_confidence=0, extracted=fields)
     monkeypatch.setattr(SalesAgent, "extract", AsyncMock(return_value=SalesExtraction(line_items=[line])))

@@ -11,7 +11,6 @@ from app.contracts import RFQRequest
 def isolated_reviews(tmp_path, monkeypatch):
     from app.review import ReviewStore
     monkeypatch.setattr("app.review_api._store", ReviewStore(tmp_path / "reviews.sqlite3"))
-    monkeypatch.setattr("app.main.received_escalations", [])
 
 
 @pytest.fixture(autouse=True)
@@ -19,6 +18,8 @@ def offline_agent_environment(isolated_reviews, monkeypatch):
     """Clear provider settings after app.main has loaded the developer's .env."""
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("ERP_DATABASE_URL", raising=False)
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
 
 
 @pytest.fixture

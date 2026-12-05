@@ -5,13 +5,12 @@ import re
 import secrets
 import sqlite3
 from contextlib import closing, contextmanager
-from datetime import date
 from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
 from agents import Model
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, StringConstraints, ValidationError
 from starlette.concurrency import run_in_threadpool
 
@@ -22,8 +21,10 @@ from app.conversation import (
 )
 from app.core_agent import CoreAgentError, run_core_agent
 from app.erp_cost_agent import ERPCostAgent
+from app.evaluation_replay import capture_output, current_tape, evaluation_date
+from app.notifications import notify_decision
 from app.price_fixes import PriceFixProposal
-from app.review_api import get_review_store
+from app.review_api import evaluation_store, get_review_store
 from app.rfq_responses import HoldingReply, PriceChoice, get_core_model
 from app.rfq_upload import read_rfq_upload
 from app.sales_agent import SalesAgent, SalesExtraction, SalesExtractionError
@@ -45,7 +46,8 @@ class ClarificationAnswer(BaseModel):
 
 @contextmanager
 def _store():
-    path = Path(os.getenv("CONVERSATION_DB_PATH") or DEFAULT_STORE)
+    staged = evaluation_store.get()
+    path = Path(staged.path if staged else os.getenv("CONVERSATION_DB_PATH") or DEFAULT_STORE)
     path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(path, timeout=5)) as database, database:
         database.execute(
@@ -94,26 +96,26 @@ def _history(browser_key: str | None, email: str) -> list[SalesExtraction]:
     return [Conversation.model_validate_json(row[0]).extraction for row in rows]
 
 
-def _finish(conversation: Conversation) -> Conversation:
+def _finish(conversation: Conversation) -> tuple[Conversation, bool]:
     with _store() as database:
-        database.execute(
+        updated = database.execute(
             """UPDATE conversations SET status = ?, payload = ?
                WHERE token = ? AND status IN ('clarification', 'parked')""",
             (conversation.status, conversation.model_dump_json(), conversation.token),
         )
-    return _get(conversation.token)
+    return _get(conversation.token), updated.rowcount == 1
 
 
 async def _extract(rfq: RFQRequest, feedback: str | None = None) -> SalesExtraction:
     try:
-        return await SalesAgent().extract(rfq, feedback)
+        return await capture_output("intake", SalesExtraction, lambda: SalesAgent().extract(rfq, feedback))
     except SalesExtractionError as exc:
         raise HTTPException(503, "RFQ extraction is temporarily unavailable.") from exc
 
 
-async def _review_captured_rfq(conversation: Conversation, model: Model | None, message: str) -> None:
-    if model is None and not os.getenv("OPENAI_API_KEY", "").strip():
-        return
+async def _review_captured_rfq(conversation: Conversation, model: Model | None, message: str) -> list[str]:
+    if model is None and not os.getenv("OPENAI_API_KEY", "").strip() and current_tape.get() is None:
+        return []
     rfq = RFQRequest(
         customer_name=conversation.customer.name, customer_email=conversation.customer.email, message=message,
     )
@@ -136,6 +138,7 @@ async def _review_captured_rfq(conversation: Conversation, model: Model | None, 
     else:
         conversation.status = "quoted"
         conversation.quotation = result.decision
+    return result.staff_notices
 
 
 def _public_reply(conversation: Conversation) -> ConversationReply:
@@ -156,20 +159,21 @@ def _public_reply(conversation: Conversation) -> ConversationReply:
 
 
 @router.post("", response_model=ConversationReply)
-async def start_conversation(request: ConversationStart, model: CoreModel) -> ConversationReply:
+async def start_conversation(request: ConversationStart, model: CoreModel, background: BackgroundTasks) -> ConversationReply:
     intent = message_intent(request.message)
     if intent == "off_topic":
         return ConversationReply(status=intent, message=OFF_TOPIC)
     if intent == "declined":
+        notify_decision(background, notices=[f"Decline sent to {request.customer_name} for work outside our scope."])
         return ConversationReply(status=intent, message=DECLINE)
     extraction = await _extract(request)
     if not looks_like_rfq(request.message, extraction):
         return ConversationReply(status="off_topic", message=OFF_TOPIC)
-    return await _capture_rfq(request, extraction, model)
+    return await _capture_rfq(request, extraction, model, background)
 
 
 @router.post("/attachment", response_model=ConversationReply)
-async def start_attachment_conversation(request: Request, model: CoreModel) -> ConversationReply:
+async def start_attachment_conversation(request: Request, model: CoreModel, background: BackgroundTasks) -> ConversationReply:
     upload = await read_rfq_upload(request)
     note = upload.fields.get("message", "").strip()
     source = f"Attachment: {upload.filename}"
@@ -185,16 +189,19 @@ async def start_attachment_conversation(request: Request, model: CoreModel) -> C
     except ValidationError as exc:
         raise HTTPException(422, "Check your company name and email.") from exc
     try:
-        extraction = await SalesAgent().extract_attachment(upload.data, upload.media_type, note)
+        extraction = await capture_output(
+            "intake", SalesExtraction, lambda: SalesAgent().extract_attachment(upload.data, upload.media_type, note),
+        )
     except SalesExtractionError as exc:
         raise HTTPException(
             503, "The Sales Agent could not read this attachment. Try another file or type your RFQ.",
         ) from exc
-    return await _capture_rfq(rfq, extraction, model, has_attachment=True)
+    return await _capture_rfq(rfq, extraction, model, background, has_attachment=True)
 
 
 async def _capture_rfq(
-    request: ConversationStart, extraction: SalesExtraction, model: Model | None, *, has_attachment: bool = False,
+    request: ConversationStart, extraction: SalesExtraction, model: Model | None, background: BackgroundTasks,
+    *, has_attachment: bool = False,
 ) -> ConversationReply:
     history = await run_in_threadpool(_history, request.browser_key, request.customer_email)
     clarification = missing_fields(extraction, history)
@@ -202,17 +209,18 @@ async def _capture_rfq(
         token=secrets.token_urlsafe(32),
         status="clarification" if clarification else "received",
         rfq_id=str(uuid4()),
-        rfq_date=date.today(),
+        rfq_date=evaluation_date(),
         customer=Customer(name=request.customer_name, email=request.customer_email),
         original_message=request.message,
         extraction=extraction,
         has_attachment=has_attachment,
         clarification=clarification,
     )
-    if not clarification:
-        await _review_captured_rfq(conversation, model, request.message)
+    notices = [] if clarification else await _review_captured_rfq(conversation, model, request.message)
     await run_in_threadpool(_insert, conversation, request.browser_key)
-    return await run_in_threadpool(_public_reply, conversation)
+    reply = await run_in_threadpool(_public_reply, conversation)
+    notify_decision(background, conversation.escalation or conversation.quotation, notices)
+    return reply
 
 
 @router.get("/review/escalations", response_model=list[Escalation])
@@ -254,7 +262,9 @@ def park_conversation(token: str) -> Response:
 
 
 @router.post("/{token}/clarify", response_model=ConversationReply)
-async def answer_clarification(token: str, answer: ClarificationAnswer, model: CoreModel) -> ConversationReply:
+async def answer_clarification(
+    token: str, answer: ClarificationAnswer, model: CoreModel, background: BackgroundTasks,
+) -> ConversationReply:
     conversation = await run_in_threadpool(_get, token)
     if conversation.status not in {"clarification", "parked"}:
         return await run_in_threadpool(_public_reply, conversation)
@@ -277,6 +287,7 @@ async def answer_clarification(token: str, answer: ClarificationAnswer, model: C
         ), feedback=f"Extract only explicitly confirmed details for the named parts. Previous part descriptions: {parts}")
 
     conversation.extraction = apply_answer(conversation, corrected)
+    notices = []
     if missing_fields(conversation.extraction):
         conversation.status = "escalated"
         conversation.escalation = unresolved_escalation(conversation, answer.message)
@@ -285,7 +296,10 @@ async def answer_clarification(token: str, answer: ClarificationAnswer, model: C
         message = f"{conversation.original_message}\nClarification answer: {answer.message}"
         if confirmed_history:
             message += f"\nCustomer-confirmed specifications: {conversation.extraction.model_dump_json()}"
-        await _review_captured_rfq(conversation, model, message)
+        notices = await _review_captured_rfq(conversation, model, message)
     conversation.clarification = []
-    saved = await run_in_threadpool(_finish, conversation)
-    return await run_in_threadpool(_public_reply, saved)
+    saved, changed = await run_in_threadpool(_finish, conversation)
+    reply = await run_in_threadpool(_public_reply, saved)
+    if changed:
+        notify_decision(background, saved.escalation or saved.quotation, notices)
+    return reply
