@@ -168,7 +168,18 @@ async def run_core_agent(
     if run.draft is None:
         raise CoreAgentError("The Core Agent finished without a current Draft Quote.")
     judgement = result.final_output_as(CoreAgentJudgement, raise_if_incorrect_type=True)
-    checks = [*judgement.checks, *check_guardrails(run.draft)]
+    checks: list[PolicyCheckResult] = list(judgement.checks)
+    if run.draft.detected_instructions or (run.extraction and run.extraction.detected_instructions):
+        for i, check in enumerate(checks):
+            if check.rule_id == "PR-08" and check.passed:
+                checks[i] = PolicyCheckResult(
+                    rule_id="PR-08",
+                    name=check.name,
+                    passed=False,
+                    reason="A suspicious instruction was detected in the RFQ extraction.",
+                    checked_by="code",
+                )
+    checks.extend(check_guardrails(run.draft))
     failed = [check for check in checks if not check.passed]
     notices = []
     if any(check.rule_id == "PR-08" for check in failed):
