@@ -5,7 +5,7 @@ from typing import Annotated
 
 from agents import Model
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -17,6 +17,7 @@ from app.erp_cost_agent import ERPCostAgent
 from app.evaluation import router as evaluation_router
 from app.fixtures import fixture_guardrail_draft_quotes
 from app.guardrails import check_guardrails
+from app.notifications import notify_decision
 from app.sales_agent import SalesAgent, SalesExtraction, SalesExtractionError
 from app.sales_agent_adapter import RealSalesAgent
 from app.stub_agents import StubCostAgent, StubSalesAgent
@@ -52,7 +53,7 @@ async def extract_rfq(request: RFQRequest) -> SalesExtraction:
 
 @app.post("/rfq", response_model=Quotation | PriceChoice, responses={202: {"model": HoldingReply}})
 async def submit_rfq(
-    request: RFQRequest, model: Annotated[Model | None, Depends(get_core_model)]
+    request: RFQRequest, model: Annotated[Model | None, Depends(get_core_model)], background: BackgroundTasks,
 ) -> Quotation | PriceChoice | JSONResponse:
     sales_agent = RealSalesAgent() if os.getenv("OPENAI_API_KEY", "").strip() else StubSalesAgent()
     cost_agent = ERPCostAgent() if os.getenv("ERP_DATABASE_URL") else StubCostAgent()
@@ -65,17 +66,20 @@ async def submit_rfq(
     if isinstance(result.decision, PriceFixProposal):
         store = get_review_store()
         token = store.register_price_choice(result.decision)
+        notify_decision(background, notices=result.staff_notices)
         return store.price_choice_reply(result.decision, token)
     if isinstance(result.decision, Escalation):
         token = get_review_store().register(result.decision)
+        notify_decision(background, result.decision, result.staff_notices)
         reply = HoldingReply(rfq_id=result.decision.rfq_id, status_path=f"/status/{token}")
         return JSONResponse(reply.model_dump(), status_code=202)
+    notify_decision(background, result.decision, result.staff_notices)
     return result.decision
 
 
 @app.post("/rfq/price-choices/{token}", response_model=Quotation, responses={202: {"model": HoldingReply}})
 async def choose_price(token: str, request: PriceChoiceDecision,
-                       model: Annotated[Model | None, Depends(get_core_model)]) -> Quotation | JSONResponse:
+                       model: Annotated[Model | None, Depends(get_core_model)], background: BackgroundTasks) -> Quotation | JSONResponse:
     store = get_review_store()
     try:
         proposal = store.price_choice(token)
@@ -91,6 +95,7 @@ async def choose_price(token: str, request: PriceChoiceDecision,
         raise HTTPException(409, str(exc)) from None
     except CoreAgentError as exc:
         raise HTTPException(503, "We couldn't review the revised price. Please try again.") from exc
+    notify_decision(background, decision)
     if isinstance(decision, Escalation):
         reply = HoldingReply(rfq_id=decision.rfq_id, status_path=f"/status/{status_token}")
         return JSONResponse(reply.model_dump(), status_code=202)

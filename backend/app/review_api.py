@@ -5,11 +5,12 @@ from decimal import Decimal, ROUND_CEILING
 from pathlib import Path
 
 import psycopg
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from psycopg import sql
 
-from app.contracts import Escalation
+from app.contracts import Escalation, Quotation
 from app.erp import open_erp
+from app.notifications import notify_decision
 from app.learning import LearnedPanelItem, LearnedRule
 from app.review import ReviewDecision, ReviewStore
 
@@ -141,15 +142,18 @@ def report(rfq_id: str):
 
 
 @router.post("/escalations/{rfq_id}/decision")
-def decide(rfq_id: str, decision: ReviewDecision):
+def decide(rfq_id: str, decision: ReviewDecision, background: BackgroundTasks):
+    store = get_review_store()
     try:
-        get_review_store().decide(rfq_id, decision)
+        store.decide(rfq_id, decision)
     except KeyError:
         raise HTTPException(404, "Escalation not found") from None
     except FileExistsError as exc:
         raise HTTPException(409, str(exc)) from None
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
+    if decision.action != "reject" and evaluation_store.get() is None:
+        notify_decision(background, Quotation.model_validate_json(store.get(rfq_id)["quotation"]))
     return report(rfq_id)
 
 
