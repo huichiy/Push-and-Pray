@@ -23,3 +23,48 @@ Set `NEXT_PUBLIC_BACKEND_URL` in `frontend/.env.local` to use a different backen
 - In `frontend/`, run `pnpm build`.
 
 The shared Pydantic contracts are in `backend/app/contracts.py`. The Guardrail schema, default thresholds, and runner are in `backend/app/guardrails.py`. Tests can import the synthetic Draft Quotes from `app.fixtures`.
+
+## Mock ERP and Cost Agent (task #5)
+
+The internal entry point is `app.cost_agent.cost_rfq(CostRequest) -> DraftQuote`.
+The Core Agent supplies extracted fields and then checks the returned Draft Quote.
+This does not send a Quotation; `/rfq` remains the existing demo until the Core Agent flow is integrated.
+
+Use a dedicated PostgreSQL database with pgvector available. For a disposable local database:
+
+```powershell
+docker run --detach --rm --name push-pray-erp -e POSTGRES_PASSWORD=local-demo-only -p 127.0.0.1:5433:5432 pgvector/pgvector:pg16
+```
+
+In `backend/.env`, set `ERP_ADMIN_DATABASE_URL=postgresql://postgres:local-demo-only@localhost:5433/postgres`.
+From `backend/`, run `uv run python -m app.seed_erp --as-of 2026-12-05`.
+This creates the schema and `erp_reader` role, then seeds 10 Customers, 30 sheet-metal/conveyor parts with BOMs and lead times,
+6 cost components (including fasteners and a SKF bearing), 90 preceding days of prices plus current prices, and 100 past quotes.
+Rerunning with the same date inserts missing records without resetting existing scenario changes.
+Use a fresh database for a different seed date. All prices are synthetic; no catalogue PDF is included.
+
+Set the reader password through your database administrator. For the disposable container above:
+
+```powershell
+docker exec push-pray-erp psql -U postgres -c "ALTER ROLE erp_reader PASSWORD 'local-reader-only';"
+```
+
+Set `ERP_DATABASE_URL=postgresql://erp_reader:local-reader-only@localhost:5433/postgres` in `backend/.env`,
+then run `uv run python -m app.demo_cost`. The internal demo returns 100 L-brackets at RM 8.50 each,
+RM 650 current cost and RM 850 total price, with ERP evidence. Keep the admin URL only in the local seed environment;
+the application runtime only needs the reader URL. Never expose the internal Draft Quote output to Customers.
+
+Part Match uses pgvector cosine distance over deterministic 256-dimensional token vectors for this mock catalogue.
+These are lexical demo vectors, not semantic model embeddings. Changing the encoder requires re-embedding every part;
+PR-01 similarity thresholds still need Evaluation Set tuning. Supplied material/thickness constrain candidate parts.
+Only the matched ID is used to retrieve SQL costs. No prices come from RFQ text or vectors.
+
+Reference Quotes use the most recent earlier quote for the same Customer and part at an inclusive 0.5x–2x quantity.
+Otherwise the unit price is current cost divided by 0.75 (25% gross margin), rounded half-up to cents.
+Current BOM prices are selected as of the RFQ date; the 90-day average excludes that date.
+The seed holds SS304 and SKF flat and raises aluminium 5052 by 15% on the seed date.
+Missing matches, quantities, BOMs or current prices leave totals unset; connection errors propagate to the Core Agent.
+
+Database tests are opt-in because they create a schema, role and seed records. Point `TEST_ERP_ADMIN_URL` at an empty,
+disposable pgvector database and run `uv run pytest`. Without it, the three integration tests are skipped.
+The tests verify SQL pricing, Customer isolation, seed idempotence, and write rejection even when transaction read-only mode is disabled.
