@@ -58,6 +58,8 @@ class CostBreakdownLine(BaseModel):
     unit_cost: Money
     subtotal: Money
     erp_row: ERPRowReference
+    bom_erp_row: ERPRowReference | None = None
+    price_history_erp_rows: list[ERPRowReference] = Field(default_factory=list)
     name: NonBlank | None = None
     current_price: Money | None = None
     average_price_90d: Money | None = None
@@ -71,6 +73,11 @@ class PastQuote(BaseModel):
     quoted_on: date
     unit_cost: Money | None = None
 
+    @computed_field
+    @property
+    def erp_row(self) -> ERPRowReference:
+        return ERPRowReference(table="erp.past_quotes", record_id=self.quote_id)
+
 
 class ReferenceQuote(PastQuote):
     """The most recent past quote for the part within the comparable quantity range."""
@@ -80,6 +87,7 @@ class DraftQuoteLineItem(BaseModel):
     description: str
     extracted: ExtractedFields
     part_match: PartMatch | None = None
+    part_erp_row: ERPRowReference | None = None
     cost_breakdown: list[CostBreakdownLine] = Field(default_factory=list)
     standard_lead_time_days: NonNegativeInt | None = None
     stock_on_hand: NonNegativeInt | None = None
