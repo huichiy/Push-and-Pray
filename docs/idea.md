@@ -68,10 +68,10 @@ Three people, one day. Build from the top; cut from the bottom. The minimal Lear
 
 **Who builds what** (Q47, Q62):
 
-| Block | Owns |
-|---|---|
-| **A** | Sales Agent, the website chat, then the Avatar: conversation flow, states, Holding Reply, Decline |
-| **B** | Cost Agent, mock ERP on Supabase (seed, SKF extraction, pgvector Part Match), stock and incoming supplier deliveries, the environment-change injection |
-| **C** | Core Agent, Guardrails (Pydantic schema), Safe Mode, `/review` with the Escalation Report and Learned panel, Learning Loops, Telegram, `/evaluation` rounds |
+| Block | Owner | Owns |
+|---|---|---|
+| **A** | Soh Yi Hern (`sohyihern`) | Sales Agent, the website chat, then the Avatar: conversation flow, states, Holding Reply, Decline |
+| **B** | Wong Kai Shen (`wongkaishen`) | Cost Agent, mock ERP on Supabase (seed, SKF extraction, pgvector Part Match), stock and incoming supplier deliveries, the environment-change injection |
+| **C** | Yap Hui Chi (`huichiy`) | Core Agent, Guardrails (Pydantic schema), Safe Mode, `/review` with the Escalation Report and Learned panel, Learning Loops, Telegram, `/evaluation` rounds |
 
 `main` is frozen at 4:30 PM; submission is at 5:00 PM.
