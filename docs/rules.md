@@ -47,3 +47,22 @@ Summary of the participant briefing. Event: 2026-12-05.
 - `main` is protected: changes land only through a PR. Judges and the submission link point here.
 - `dev` is the integration branch. Branch each feature off `dev` (`feat/<name>`) and open PRs with `--base dev`.
 - Merge `dev → main` at checkpoints: ~12:30 PM, ~3:00 PM, and a final one by 4:30 PM. Don't touch `main` after the last one.
+
+## How to claim a ticket
+
+Tickets are GitHub Issues in this repo. You don't need any special skills or plugins to work on them: the GitHub website, `git`, and Codex are enough (`gh` is handy but optional). Example for ticket #3:
+
+1. **Find a ticket you can start.** GitHub → `Push-and-Pray` → **Issues**. Pick one with **no assignee** whose **blockers are all closed** (shown as "blocked by" on the issue page).
+2. **Claim it.** Open the issue → right sidebar → **Assignees** → pick yourself. Or: `gh issue edit 3 --add-assignee @me`. An assigned ticket is taken; don't start it.
+3. **Branch from `dev`.**
+   ```bash
+   git switch dev && git pull
+   git switch -c feat/3-part-match
+   ```
+4. **Build it with Codex.** Tell Codex: "Implement https://github.com/huichiy/Push-and-Pray/issues/3". Codex reads `AGENTS.md`, which points it to the glossary, ADRs and issue conventions. If Codex can't run `gh`, paste the issue text in. Use the terms in `GLOSSARY.md`.
+5. **Open a PR into `dev`.**
+   ```bash
+   git push -u origin feat/3-part-match
+   gh pr create --base dev --title "Part Match (#3)" --body "Closes #3"
+   ```
+6. **Close the ticket after the PR merges.** `Closes #3` only auto-closes when merging into `main` (the default branch), not `dev`. So close it by hand: `gh issue close 3`, or **Close issue** on the website. Until it is closed, every ticket it blocks stays blocked.
