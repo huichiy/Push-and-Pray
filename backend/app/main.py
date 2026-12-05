@@ -81,7 +81,11 @@ async def choose_price(token: str, request: PriceChoiceDecision,
     store = get_review_store()
     try:
         proposal = store.price_choice(token)
-        decision = await resolve_price_fix(proposal, accept=request.action == "accept", model=model)
+        if request.action == "standard" and not proposal.offers_standard_lead_time:
+            raise HTTPException(422, "Standard lead time was not offered for this RFQ.")
+        decision = await resolve_price_fix(
+            proposal, accept=request.action == "accept", standard=request.action == "standard", model=model,
+        )
         status_token = store.finish_price_choice(token, decision, action=request.action)
     except KeyError:
         raise HTTPException(404, "Price choice not found") from None
