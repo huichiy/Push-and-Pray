@@ -1,4 +1,5 @@
-from unittest.mock import Mock
+from contextlib import nullcontext
+from unittest.mock import AsyncMock, Mock
 from uuid import UUID
 
 import psycopg
@@ -7,7 +8,10 @@ from agents.testing import ScriptedModel
 from fastapi.testclient import TestClient
 from openai import OpenAIError
 
+from app.erp import PostgresERP
+from app.fixtures import fixture_draft_quote
 from app.main import app, get_core_model
+from app.sales_agent import SalesAgent, SalesExtraction, SalesExtractionError, SalesLineItem
 
 client = TestClient(app)
 
@@ -19,6 +23,7 @@ def test_health():
 @pytest.fixture
 def use_model(monkeypatch):
     monkeypatch.delenv("ERP_DATABASE_URL", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
 
     def inject(model):
         monkeypatch.setitem(app.dependency_overrides, get_core_model, lambda: model)
@@ -79,6 +84,53 @@ def test_model_unavailable_returns_503(rfq, use_model):
     response = client.post("/rfq", json=rfq.model_dump())
     assert response.status_code == 503
     assert response.json()["detail"]
+
+
+@pytest.mark.parametrize("configured", [False, True], ids=["stub", "real"])
+def test_sales_provider_failure_only_affects_configured_rfq(
+    rfq, scripted_model, use_model, monkeypatch, configured
+):
+    use_model(scripted_model())
+    if configured:
+        monkeypatch.setenv("OPENAI_API_KEY", "test-only")
+    extract = AsyncMock(side_effect=SalesExtractionError("Sales provider unavailable"))
+    monkeypatch.setattr(SalesAgent, "extract", extract)
+
+    response = client.post("/rfq", json=rfq.model_dump())
+    if configured:
+        extract.assert_awaited_once_with(rfq, None)
+        assert response.status_code == 503
+        assert response.json() == {"detail": "We couldn't complete your RFQ review. Please try again."}
+    else:
+        extract.assert_not_awaited()
+        assert response.status_code == 200
+
+
+def test_missing_description_reaches_review_with_no_erp_match(
+    rfq, judgement, scripted_model, use_model, monkeypatch
+):
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only")
+    monkeypatch.setenv("ERP_DATABASE_URL", "postgresql://erp.invalid/quotes")
+    monkeypatch.setattr("app.main.received_escalations", [])
+    fields = fixture_draft_quote().line_items[0].extracted
+    line = SalesLineItem(description=None, description_confidence=0, extracted=fields)
+    monkeypatch.setattr(SalesAgent, "extract", AsyncMock(return_value=SalesExtraction(line_items=[line])))
+    connection = Mock()
+    open_erp = Mock(return_value=nullcontext(PostgresERP(connection)))
+    monkeypatch.setattr("app.cost_agent.open_erp", open_erp)
+    next(c for c in judgement["checks"] if c["rule_id"] == "PR-01")["passed"] = False
+    use_model(scripted_model())
+
+    response = client.post("/rfq", json=rfq.model_dump())
+    assert response.status_code == 202
+    entry = client.get("/escalations").json()[-1]
+    assert entry["rfq_id"] == response.json()["rfq_id"]
+    assert "PR-01" in [c["rule_id"] for c in entry["failed_rules"]]
+    item = entry["draft_quote"]["line_items"][0]
+    assert item["part_match"] is None
+    assert item["extracted"] == fields.model_dump(mode="json")
+    open_erp.assert_called_once_with("postgresql://erp.invalid/quotes")
+    connection.execute.assert_not_called()
 
 
 @pytest.mark.parametrize("configured", [False, True], ids=["stub", "erp"])

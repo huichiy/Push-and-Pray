@@ -1,10 +1,10 @@
-"""Deterministic stand-ins for the Sales Agent (#4) and Cost Agent (#5)."""
+"""Deterministic Sales and Cost Agents for an unconfigured demo."""
 
 import re
 from datetime import date, datetime
 from decimal import Decimal
 
-from app.agent_ports import SalesExtraction, SalesLineItem
+from app.agent_ports import SalesExtraction, SalesLineItem, split_rfq_instructions
 from app.contracts import (
     Customer, DraftQuote, DraftQuoteLineItem, ExtractedField, ExtractedFields, RFQRequest,
 )
@@ -27,23 +27,10 @@ def _field[T](value: T | None) -> ExtractedField[T]:
 
 
 class StubSalesAgent:
-    """Read the single-line demo RFQ until the Sales Agent lands in #4."""
+    """Read the single-line demo RFQ without a model call."""
 
     async def extract(self, rfq: RFQRequest, feedback: str | None) -> SalesExtraction:
-        instruction = re.compile(
-            r"\b(?:ignore|override|discount)\b|(?:\bapply\s+)?(?:\d+(?:\.\d+)?\s*)?%\s*(?:discount|off)\b",
-            re.I,
-        )
-        detected = []
-        parts = []
-        for clause in re.split(r"[,;\n!?]|\.(?!\d)", rfq.message):
-            match = instruction.search(clause)
-            if match:
-                detected.append(clause[match.start():].strip())
-                clause = clause[:match.start()]
-            if clause.strip():
-                parts.append(clause.strip())
-        description = ", ".join(parts)
+        description, detected = split_rfq_instructions(rfq.message)
         material = re.search(r"\bSS\s*304\b", description, re.I)
         thickness = re.search(r"\b(\d+(?:\.\d+)?)\s*mm\b", description, re.I)
         quantity = re.search(
@@ -64,7 +51,7 @@ class StubSalesAgent:
 
 
 class StubCostAgent:
-    """Price the demo bracket from fixture ERP rows until #5 lands."""
+    """Price the demo bracket from fixture ERP rows when the ERP is unconfigured."""
 
     async def build_draft_quote(
         self,
